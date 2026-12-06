@@ -1,0 +1,7 @@
+{
+  "appId": "co.docente.cuaderno",
+  "appName": "Cuaderno del docente",
+  "webDir": "www",
+  "backgroundColor": "#F5F6F2",
+  "android": { "allowMixedContent": false }
+}
