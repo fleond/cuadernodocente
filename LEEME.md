@@ -32,3 +32,9 @@ Desde ahí, cada versión nueva se instala encima sin desinstalar.
 ## Sincronización con Google Drive
 
 En **Más > Sincronización** conectas tu cuenta de Google con un código (sin Play Services). Necesitas crear una vez un «ID de cliente OAuth» de tipo *Televisores y dispositivos de entrada limitada* en https://console.cloud.google.com (la guía paso a paso está dentro de la app). Usa los mismos ID y secreto en todos tus dispositivos. Los datos viajan en un archivo de tu propio Drive.
+
+## Años lectivos
+
+En **Más > Años lectivos** (o tocando el año en el encabezado) eliges el año con el que trabajas. Cada año guarda por separado sus cursos, estudiantes, notas, asistencia, nivelaciones y distribución del aula. Al crear un año nuevo puedes copiar los cursos, las categorías con sus porcentajes y, si quieres, los estudiantes (sin notas ni asistencia). Los datos que ya tenías quedan en el año de sus fechas más recientes. Las copias de seguridad y la sincronización con Drive incluyen todos los años.
+
+Si ya usas la sincronización en dos dispositivos: sincroniza en ambos antes de actualizar la app, y luego actualiza los dos.
