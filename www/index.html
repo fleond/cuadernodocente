@@ -123,7 +123,7 @@ function load(){
  if(!S.courses.find(c=>c.id===U.cid))U.cid=(S.courses[0]||{}).id||null;
 }
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){mem=true}}
-function save(){S.lastChange=Date.now();S.ui=S.ui||{};S.ui.cid=U.cid;persist()}
+function save(){S.lastChange=Date.now();S.ui=S.ui||{};S.ui.cid=U.cid;persist();syncTouch()}
 function getSnaps(){try{return JSON.parse(localStorage.getItem(SNAPKEY)||'[]')}catch(e){return []}}
 function putSnaps(l){try{localStorage.setItem(SNAPKEY,JSON.stringify(l))}catch(e){mem=true}}
 function takeSnap(label){const json=JSON.stringify(S);const l=getSnaps();l.unshift({id:uid(),ts:Date.now(),label:label,json:json,size:json.length});putSnaps(l.slice(0,Math.max(1,S.settings.keep|0||10)));S.lastSnap=Date.now();persist()}
@@ -155,9 +155,9 @@ const IC={home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1
 const ico=n=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+IC[n]+'</svg>';
 
 /* ---------- vistas ---------- */
-const TITLES={tema:'Apariencia',home:'Inicio',notas:'Notas',cats:'Categorías',asistencia:'Asistencia',estudiantes:'Estudiantes y cursos',niveles:'Nivelaciones y recuperaciones',distrib:'Distribución del aula',informes:'Informes a acudientes',respaldo:'Copias de seguridad',mas:'Más',ajustes:'Ajustes'};
-const BACK={tema:'mas',cats:'notas',niveles:'notas',distrib:'mas',informes:'mas',respaldo:'mas',ajustes:'mas'};
-const TABOF={tema:'mas',home:'home',notas:'notas',cats:'notas',niveles:'notas',asistencia:'asistencia',estudiantes:'estudiantes',mas:'mas',distrib:'mas',informes:'mas',respaldo:'mas',ajustes:'mas'};
+const TITLES={sync:'Sincronización',tema:'Apariencia',home:'Inicio',notas:'Notas',cats:'Categorías',asistencia:'Asistencia',estudiantes:'Estudiantes y cursos',niveles:'Nivelaciones y recuperaciones',distrib:'Distribución del aula',informes:'Informes a acudientes',respaldo:'Copias de seguridad',mas:'Más',ajustes:'Ajustes'};
+const BACK={sync:'mas',tema:'mas',cats:'notas',niveles:'notas',distrib:'mas',informes:'mas',respaldo:'mas',ajustes:'mas'};
+const TABOF={sync:'mas',tema:'mas',home:'home',notas:'notas',cats:'notas',niveles:'notas',asistencia:'asistencia',estudiantes:'estudiantes',mas:'mas',distrib:'mas',informes:'mas',respaldo:'mas',ajustes:'mas'};
 
 function courseChips(){if(!S.courses.length)return'';return'<div class="chips">'+S.courses.map(c=>'<button class="chip'+(c.id===U.cid?' on':'')+'" data-act="course" data-id="'+c.id+'">'+esc(c.name)+'</button>').join('')+'</div>'}
 function periodChips(){return'<div class="chips">'+Array.from({length:NP()},(_,i)=>i+1).map(p=>'<button class="chip'+(p===U.period?' on':'')+'" data-act="period" data-p="'+p+'">Periodo '+p+'</button>').join('')+'</div>'}
@@ -471,6 +471,112 @@ function vPdf(){const c=course();const O=U.pdf;const L=studs(c.id);
  h+=L.length?L.map(s=>{const ph=(s.g&&s.g.phone)||'';return'<div class="card"><div class="row" style="border:0;min-height:0"><div class="grow"><b>'+esc(s.name)+'</b><div class="mut">'+(s.g&&s.g.name?esc(s.g.name):'Sin acudiente')+(ph?' · '+esc(ph):'')+'</div></div></div><div style="display:flex;gap:8px;margin-top:6px"><button class="btn sm" style="flex:1" data-act="pdf" data-s="'+s.id+'">Compartir PDF</button><button class="btn sec sm" data-act="pdfsave" data-s="'+s.id+'">Descargar</button></div></div>'}).join(''):'<div class="card mut">Este curso aún no tiene estudiantes.</div>';
  return h}
 
+
+/* ---------- sincronización con Google Drive ---------- */
+const AUTHKEY='cuaderno_docente_auth_v1',SYNCKEY='cuaderno_docente_sync_v1',SYNCFILE='Cuaderno del docente - sincronización.json',SCOPE='https://www.googleapis.com/auth/drive.file';
+const SSET=['docente','asignatura','institucion','pass','umbral','pais','nper','pstart','salonCols','avisos'];
+const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const lsPut=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let AU=null,SM=null;const SY={busy:false,msg:'',dev:null,err:''};
+const getAu=()=>AU||(AU=lsGet(AUTHKEY,{}));const putAu=()=>lsPut(AUTHKEY,getAu());
+const getSm=()=>{if(!SM){SM=lsGet(SYNCKEY,null)||{m:{},last:0,init:0,opt:{open:true,hide:true,every:15}};SM.opt=Object.assign({open:true,hide:true,every:15},SM.opt||{})}return SM};
+const putSm=()=>lsPut(SYNCKEY,getSm());
+const syncOn=()=>!!getAu().rt;
+function hsh(t){let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return(h>>>0).toString(36)+t.length.toString(36)}
+function syncFlat(){const F={};const put=(k,v)=>{F[k]=JSON.stringify(v)};
+ S.courses.forEach(c=>put('c:'+c.id,c));S.students.forEach(x=>put('s:'+x.id,x));
+ Object.keys(S.categories).forEach(cid=>(S.categories[cid]||[]).forEach(k=>put('k:'+cid+'|'+k.id,k)));
+ S.activities.forEach(a=>put('a:'+a.id,a));Object.keys(S.grades).forEach(k=>put('g:'+k,S.grades[k]));Object.keys(S.missing).forEach(k=>put('m:'+k,S.missing[k]));
+ S.recoveries.forEach(r=>put('r:'+r.id,r));
+ Object.keys(S.att).forEach(cid=>Object.keys(S.att[cid]).forEach(dt=>Object.keys(S.att[cid][dt]).forEach(sid=>put('t:'+cid+'|'+dt+'|'+sid,S.att[cid][dt][sid]))));
+ S.labs.forEach(l=>put('l:'+l.id,l));Object.keys(S.layouts).forEach(k=>put('y:'+k,S.layouts[k]));Object.keys(S.templates).forEach(k=>put('p:'+k,S.templates[k]));
+ SSET.forEach(k=>{if(S.settings[k]!==undefined)put('z:'+k,S.settings[k])});return F}
+function syncApply(key,val,del){const t=key[0],r=key.slice(2);
+ const up=(arr,id)=>{const i=arr.findIndex(x=>x.id===id);if(del){if(i>=0)arr.splice(i,1)}else if(i>=0)arr[i]=val;else arr.push(val)};
+ if(t==='c')up(S.courses,r);else if(t==='s')up(S.students,r);else if(t==='a')up(S.activities,r);else if(t==='r')up(S.recoveries,r);
+ else if(t==='l'){up(S.labs,r);if(!del)labFix(val)}
+ else if(t==='k'){up(cats(r.split('|')[0]),r.split('|')[1])}
+ else if(t==='g'){if(del)delete S.grades[r];else S.grades[r]=val}
+ else if(t==='m'){if(del)delete S.missing[r];else S.missing[r]=val}
+ else if(t==='t'){const q=r.split('|');if(del){const d=S.att[q[0]]&&S.att[q[0]][q[1]];if(d)delete d[q[2]]}else{S.att[q[0]]=S.att[q[0]]||{};S.att[q[0]][q[1]]=S.att[q[0]][q[1]]||{};S.att[q[0]][q[1]][q[2]]=val}}
+ else if(t==='y'){if(del)delete S.layouts[r];else S.layouts[r]=val}
+ else if(t==='p'){if(del)delete S.templates[r];else S.templates[r]=val}
+ else if(t==='z'){if(!del)S.settings[r]=val}}
+function syncDiff(baseTs){const sm=getSm(),F=syncFlat(),m=sm.m,now=baseTs==null?Date.now():baseTs;
+ for(const k in F){const h=hsh(F[k]);const e=m[k];if(!e||e[2]||e[0]!==h)m[k]=[h,now,0]}
+ const tn=Date.now();for(const k in m){if(!(k in F)&&!m[k][2])m[k]=[m[k][0],tn,1]}}
+let stm=null;function syncTouch(){if(!syncOn()||!getSm().init)return;clearTimeout(stm);stm=setTimeout(()=>{try{syncDiff();putSm()}catch(e){}},300)}
+/* red */
+async function http(method,url,o){o=o||{};const h=Object.assign({},o.headers||{});if(o.form)h['Content-Type']='application/x-www-form-urlencoded';if(o.json)h['Content-Type']='application/json';
+ if(window.__net)return window.__net(method,url,h,o);
+ let N=null;try{const C=window.Capacitor;N=nat()&&C?(C.Plugins&&C.Plugins.CapacitorHttp)||C.registerPlugin('CapacitorHttp'):null}catch(e){N=null}
+ if(nat()&&N){const r=await N.request({url:url,method:method,headers:h,data:o.form||o.json||o.body,responseType:'text'});let d=r.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){}}return{status:r.status,data:d}}
+ const body=o.form?new URLSearchParams(o.form).toString():o.json?JSON.stringify(o.json):o.body;
+ const res=await fetch(url,{method:method,headers:h,body:body});const tx=await res.text();let d=tx;try{d=JSON.parse(tx)}catch(e){}return{status:res.status,data:d}}
+function httpErr(r,pre){const e=new Error((pre||'Error')+' ('+r.status+')'+(r.data&&r.data.error?': '+(r.data.error.message||r.data.error_description||r.data.error):''));e.status=r.status;e.data=r.data;return e}
+/* autorización (flujo de dispositivo: sin Play Services ni redirecciones) */
+async function authStart(){const au=getAu();au.cid=(au.cid||'').trim();au.sec=(au.sec||'').trim();if(!au.cid||!au.sec){toast('Escribe el ID y el secreto de cliente');return}
+ SY.err='';try{const r=await http('POST','https://oauth2.googleapis.com/device/code',{form:{client_id:au.cid,scope:SCOPE}});if(r.status!==200)throw httpErr(r,'Google rechazó la solicitud');
+  SY.dev={code:r.data.device_code,user:r.data.user_code,url:r.data.verification_url||'https://www.google.com/device',exp:Date.now()+(r.data.expires_in||1800)*1000,int:(r.data.interval||5)*1000};putAu();render();authPoll(SY.dev)}
+ catch(e){SY.err=/Failed to fetch|NetworkError/i.test(e.message)?'Sin conexión o el navegador bloquea la conexión. Usa la app instalada (APK) con internet.':e.message;render()}}
+async function authPoll(dev){const au=getAu();
+ while(SY.dev===dev){await new Promise(r=>setTimeout(r,dev.int));if(SY.dev!==dev)return;if(Date.now()>dev.exp){SY.dev=null;SY.err='El código venció. Vuelve a intentarlo.';render();return}
+  let r;try{r=await http('POST','https://oauth2.googleapis.com/token',{form:{client_id:au.cid,client_secret:au.sec,device_code:dev.code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'}})}catch(e){continue}
+  const er=r.data&&r.data.error;
+  if(r.status===200&&r.data.refresh_token){au.rt=r.data.refresh_token;au.at=r.data.access_token;au.exp=Date.now()+(r.data.expires_in||3600)*1000;au.fid='';putAu();SY.dev=null;SY.err='';toast('Cuenta conectada');render();syncNow();return}
+  if(er==='slow_down')dev.int+=5000;else if(er==='access_denied'){SY.dev=null;SY.err='Cancelaste la autorización en Google.';render();return}else if(er&&er!=='authorization_pending'){SY.dev=null;SY.err='Google respondió: '+er+(r.data.error_description?' · '+r.data.error_description:'');render();return}}}
+async function accessToken(){const au=getAu();if(au.at&&au.exp>Date.now()+60000)return au.at;
+ const r=await http('POST','https://oauth2.googleapis.com/token',{form:{client_id:au.cid,client_secret:au.sec,refresh_token:au.rt,grant_type:'refresh_token'}});
+ if(r.status!==200){if(r.data&&r.data.error==='invalid_grant'){au.rt='';au.at='';putAu();throw new Error('La autorización venció. Vuelve a conectar la cuenta.')}throw httpErr(r,'No se pudo renovar el acceso')}
+ au.at=r.data.access_token;au.exp=Date.now()+(r.data.expires_in||3600)*1000;putAu();return au.at}
+/* Drive */
+const DR='https://www.googleapis.com/drive/v3/files',UP='https://www.googleapis.com/upload/drive/v3/files';
+async function driveFind(tk){const r=await http('GET',DR+'?q='+encodeURIComponent("name='"+SYNCFILE+"' and trashed=false")+'&fields=files(id,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=5',{headers:{Authorization:'Bearer '+tk}});if(r.status!==200)throw httpErr(r,'No se pudo buscar en Drive');return r.data.files&&r.data.files[0]?r.data.files[0].id:null}
+async function driveRead(tk,id){const r=await http('GET',DR+'/'+id+'?alt=media',{headers:{Authorization:'Bearer '+tk}});if(r.status!==200)throw httpErr(r,'No se pudo leer el archivo de Drive');let d=r.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){throw new Error('El archivo de sincronización está dañado')}}return d}
+async function driveWrite(tk,id,doc){const HD={Authorization:'Bearer '+tk};
+ if(!id){const c=await http('POST',DR+'?fields=id',{headers:HD,json:{name:SYNCFILE,mimeType:'text/plain',description:'Datos de sincronización de la app Cuaderno del docente'}});if(c.status!==200)throw httpErr(c,'No se pudo crear el archivo en Drive');id=c.data.id}
+ const u=await http('PATCH',UP+'/'+id+'?uploadType=media',{headers:Object.assign({'Content-Type':'text/plain'},HD),body:JSON.stringify(doc)});if(u.status!==200)throw httpErr(u,'No se pudo subir a Drive');return id}
+/* fusión */
+async function syncNow(opt){opt=opt||{};const au=getAu();if(!au.rt||SY.busy)return;SY.busy=true;SY.err='';SY.msg='Sincronizando…';if(U.view==='sync'&&!opt.silent)render();
+ try{const sm=getSm();const tk=await accessToken();let fid=au.fid,remote=null;
+  if(fid){try{remote=await driveRead(tk,fid)}catch(e){if(e.status===404)fid=null;else throw e}}
+  if(!fid){fid=await driveFind(tk);remote=fid?await driveRead(tk,fid):null}
+  const first=!sm.init;
+  if(first&&remote&&!opt.confirmed){SY.busy=false;SY.msg='';askConfirm('Ya hay datos de sincronización en tu Google Drive (de otro dispositivo). Se combinarán con los de este equipo; si el mismo dato está en ambos, se conserva el de Drive. Antes se guarda una copia local por seguridad.',()=>syncNow({confirmed:true}));return}
+  if(first){takeSnap('Antes de sincronizar');syncDiff(remote?0:Date.now())}else syncDiff();
+  const R=(remote&&remote.items)||{},m=sm.m,adopt={};let nAd=0,needUp=!remote;
+  new Set(Object.keys(R).concat(Object.keys(m))).forEach(k=>{const r=R[k],l=m[k];const rt=r?r[0]:-1,lt=l?l[1]:-1;if(r&&(!l||rt>lt)){adopt[k]=r;nAd++}else if(l&&(!r||lt>rt))needUp=true});
+  Object.keys(adopt).forEach(k=>{const r=adopt[k];syncApply(k,r[2]?null:r[1],!!r[2])});
+  if(nAd){const F=syncFlat();Object.keys(adopt).forEach(k=>{const r=adopt[k];m[k]=(r[2]||!(k in F))?[ '',r[0],1]:[hsh(F[k]),r[0],0]});
+   const np=NP();if(S.settings.period>np)S.settings.period=np;if(U.period>np)U.period=np;if(!S.courses.find(c=>c.id===U.cid))U.cid=(S.courses[0]||{}).id||null;if(!Array.isArray(S.settings.pstart)||S.settings.pstart.length<np)S.settings.pstart=defStarts(np);S.lastChange=Date.now();persist()}
+  const cut=Date.now()-120*864e5;Object.keys(m).forEach(k=>{if(m[k][2]&&m[k][1]<cut)delete m[k]});
+  if(needUp||nAd){const F=syncFlat(),items={};Object.keys(m).forEach(k=>{const e=m[k];if(e[2])items[k]=[e[1],null,1];else if(k in F)items[k]=[e[1],JSON.parse(F[k])]});
+   if(needUp)fid=await driveWrite(tk,fid,{v:1,app:'cuaderno-docente',at:Date.now(),items:items})}
+  au.fid=fid;putAu();sm.init=1;sm.last=Date.now();putSm();SY.msg='';SY.busy=false;
+  if(nAd){toast(nAd+' cambio'+(nAd===1?'':'s')+' recibido'+(nAd===1?'':'s')+' de Google Drive');const ae=document.activeElement;if(!(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)))render()}
+  else if(!opt.silent)toast('Sincronizado con Google Drive');
+  if(U.view==='sync')render();return{adopted:nAd,uploaded:needUp}}
+ catch(e){SY.busy=false;SY.msg='';SY.err=/Failed to fetch|NetworkError|timeout/i.test(e.message)?'Sin conexión. Se intentará de nuevo más tarde.':e.message;if(!opt.silent)toast(SY.err);if(U.view==='sync')render()}}
+function syncAuto(why){const au=getAu();if(!au.rt||!getSm().init||SY.busy)return;const o=getSm().opt;if(why==='open'&&!o.open)return;if(why==='hide'&&!o.hide)return;if(why==='tick'&&!(o.every>0&&Date.now()-getSm().last>o.every*6e4))return;if(why==='open'&&Date.now()-getSm().last<12e4)return;syncNow({silent:true})}
+function syncDisconnect(){const au=getAu();AU={cid:au.cid,sec:au.sec};putAu();SM=null;try{localStorage.removeItem(SYNCKEY)}catch(e){}SY.err='';SY.dev=null;render();toast('Sincronización desconectada. El archivo de Drive no se borró.')}
+function vSync(){const au=getAu(),sm=getSm();let h='';
+ if(au.rt){const when=sm.last?new Date(sm.last).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}):'todavía no';
+  h+='<div class="card"><div class="h" style="margin-top:0">Conectado a Google Drive</div><div class="mut">Última sincronización: '+when+'</div>'+(SY.busy?'<div class="mut" style="margin-top:6px">Sincronizando…</div>':'')+(SY.err?'<div class="warn" style="margin-top:8px">'+esc(SY.err)+'</div>':'')+'<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="flex:1" data-act="syncnow"'+(SY.busy?' disabled':'')+'>Sincronizar ahora</button><button class="btn red" data-act="syncoff">Desconectar</button></div></div>';
+  const tg=(k,l,d)=>'<label class="chk"><input type="checkbox" data-c="syncopt" data-k="'+k+'"'+(sm.opt[k]?' checked':'')+'><span>'+l+'<div class="mut">'+d+'</div></span></label>';
+  h+='<div class="card"><div class="h" style="margin-top:0">Cuándo sincronizar</div>'+tg('open','Al abrir la app','Descarga lo que hiciste en otro dispositivo')+tg('hide','Al salir de la app','Sube tus cambios al cerrar o cambiar de aplicación')+'<label class="f" style="margin-top:6px">Mientras la app está abierta<select class="in" data-c="syncopt" data-k="every">'+[[0,'No repetir'],[5,'Cada 5 minutos'],[15,'Cada 15 minutos'],[30,'Cada 30 minutos'],[60,'Cada hora']].map(o=>'<option value="'+o[0]+'"'+(+sm.opt.every===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></div>';
+  h+='<div class="card"><div class="mut" style="line-height:1.5">Se sincronizan cursos, estudiantes, categorías, notas, asistencia, uniforme, nivelaciones, distribución y plantillas. Si el mismo dato se cambió en dos dispositivos, se conserva el más reciente (revisa que la hora de ambos sea correcta). Los datos quedan en un archivo de tu propio Drive llamado «'+SYNCFILE+'». La apariencia y las copias locales no se sincronizan.</div></div>'}
+ else if(SY.dev){const d=SY.dev;h+='<div class="card" style="text-align:center"><div class="mut">1. Abre esta página en cualquier navegador e inicia sesión con tu cuenta de Google</div><a class="btn sec blk" style="margin:8px 0" target="_blank" rel="noopener" href="'+esc(d.url)+'">'+esc(d.url.replace('https://',''))+'</a><div class="mut">2. Escribe este código</div><div style="font-size:34px;font-weight:800;letter-spacing:4px;margin:8px 0;color:var(--acc)">'+esc(d.user)+'</div><div class="mut">3. Acepta el permiso. La app detectará la autorización sola.</div><div class="mut" style="margin-top:10px">Esperando autorización…</div><button class="btn sec blk" style="margin-top:10px" data-act="synccancel">Cancelar</button></div>'}
+ else{h+='<div class="card"><div class="h" style="margin-top:0">Conecta tu cuenta de Google</div><div class="mut" style="line-height:1.5;margin-bottom:10px">La app guardará tus datos en un archivo de tu propio Google Drive y los mantendrá al día entre tus dispositivos (celular, tableta…). Necesitas un «ID de cliente» propio de Google; se crea una sola vez (guía abajo).</div>'+(SY.err?'<div class="warn">'+esc(SY.err)+'</div>':'')+
+  '<label class="f">ID de cliente<input class="in" data-c="auth" data-k="cid" autocomplete="off" autocapitalize="off" placeholder="1234-abc.apps.googleusercontent.com" value="'+esc(au.cid||'')+'"></label><label class="f">Secreto de cliente<input class="in" data-c="auth" data-k="sec" autocomplete="off" autocapitalize="off" value="'+esc(au.sec||'')+'"></label><button class="btn blk" data-act="syncconnect">Conectar con Google</button></div>'+
+  '<details class="card"><summary style="font-weight:800;min-height:44px;display:flex;align-items:center">Cómo obtener el ID y el secreto (una sola vez)</summary><ol style="line-height:1.55;padding-left:20px;margin:6px 0 0">'+
+  '<li>Entra a <b>console.cloud.google.com</b> con tu cuenta y crea un proyecto nuevo, por ejemplo «Cuaderno docente».</li>'+
+  '<li>En <b>APIs y servicios → Biblioteca</b> busca <b>Google Drive API</b> y pulsa <b>Habilitar</b>.</li>'+
+  '<li>En <b>Pantalla de consentimiento OAuth</b> (o Google Auth Platform) elige tipo <b>Externo</b>, escribe el nombre de la app y tu correo, y agrega el permiso <b>.../auth/drive.file</b>.</li>'+
+  '<li>Pasa la app a <b>En producción</b> (si queda en «Prueba», la autorización caduca cada 7 días). Si Google muestra un aviso de app no verificada, es normal en tu propio proyecto.</li>'+
+  '<li>En <b>Credenciales → Crear credenciales → ID de cliente de OAuth</b> elige el tipo <b>Televisores y dispositivos de entrada limitada</b>.</li>'+
+  '<li>Copia el <b>ID de cliente</b> y el <b>secreto</b> y pégalos arriba. En tu otro dispositivo usa los mismos dos valores y la misma cuenta de Google.</li></ol></details>'}
+ return h}
+
 /* ---------- respaldo ---------- */
 function vRespaldo(){
  const sn=getSnaps();const a=S.settings.auto;
@@ -494,7 +600,7 @@ async function copyBackup(){const j=exportData();try{await navigator.clipboard.w
  U.modal='<h2>Copia en texto</h2><p class="mut">Selecciona todo, cópialo y guárdalo (por ejemplo en una nota o en un correo a ti mismo).</p><textarea class="in" id="jsonbox" style="min-height:220px" readonly>'+esc(j)+'</textarea><button class="btn blk" style="margin-top:10px" data-act="closem">Cerrar</button>';render();const t=$('#jsonbox');if(t)t.select()}
 function restoreFrom(text){let o;try{o=JSON.parse(text)}catch(e){toast('El texto no es una copia válida');return}
  const d=o&&o.data?o.data:o;if(!d||!Array.isArray(d.courses)||!Array.isArray(d.students)){toast('El archivo no parece una copia del cuaderno');return}
- askConfirm('Se reemplazarán los datos actuales por los de la copia. Antes se guarda una copia de lo que tienes ahora. ¿Continuar?',()=>{takeSnap('Antes de restaurar');S=Object.assign(defaults(),d);S.settings=Object.assign(defaults().settings,S.settings||{});S.settings.auto=Object.assign({on:true,freq:'close'},S.settings.auto||{});S.settings.recordatorio=Object.assign({on:true,dia:5,hora:'17:00'},S.settings.recordatorio||{});U.cid=(S.courses[0]||{}).id||null;save();toast('Copia restaurada');render()})}
+ askConfirm('Se reemplazarán los datos actuales por los de la copia. Antes se guarda una copia de lo que tienes ahora.'+(syncOn()?' Con la sincronización activa, esto también se aplicará en Google Drive y en tus otros dispositivos.':'')+' ¿Continuar?',()=>{takeSnap('Antes de restaurar');S=Object.assign(defaults(),d);S.settings=Object.assign(defaults().settings,S.settings||{});S.settings.auto=Object.assign({on:true,freq:'close'},S.settings.auto||{});S.settings.recordatorio=Object.assign({on:true,dia:5,hora:'17:00'},S.settings.recordatorio||{});U.cid=(S.courses[0]||{}).id||null;save();toast('Copia restaurada');render()})}
 
 /* ---------- recordatorio semanal ---------- */
 const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
@@ -571,13 +677,13 @@ function vTema(){const T=TM();const h=[];
  return h.join('')}
 
 /* ---------- más / ajustes ---------- */
-function vMas(){const it=[['distrib','Distribución del aula','Salón y laboratorios'],['informes','Informes a acudientes','Plantillas y envío'],['respaldo','Copias de seguridad','Respaldo y restauración'],['tema','Apariencia','Tema, colores y tipografía'],['ajustes','Ajustes','Docente, periodo, reglas']];
+function vMas(){const it=[['distrib','Distribución del aula','Salón y laboratorios'],['informes','Informes a acudientes','Plantillas y envío'],['respaldo','Copias de seguridad','Respaldo y restauración'],['sync','Sincronización','Google Drive entre dispositivos'],['tema','Apariencia','Tema, colores y tipografía'],['ajustes','Ajustes','Docente, periodo, reglas']];
  return it.map(x=>'<button class="card" style="width:100%;text-align:left;min-height:62px" data-act="go" data-v="'+x[0]+'"><b>'+x[1]+'</b><div class="mut">'+x[2]+'</div></button>').join('')}
 function vAjustes(){const s=S.settings;const f=(k,l,t,ex)=>'<label class="f">'+l+'<input class="in" data-c="set" data-k="'+k+'" '+(t==='n'?'inputmode="decimal"':'')+' value="'+esc(s[k])+'" '+(ex||'')+'></label>';
  return'<div class="card">'+f('docente','Tu nombre (firma de los informes)')+f('asignatura','Asignatura por defecto')+f('institucion','Institución')+'<div class="grid2">'+f('pass','Nota mínima aprobatoria','n')+f('umbral','Faltas para alertar','n')+f('pais','Prefijo de país (WhatsApp)')+f('keep','Copias a conservar','n')+'</div><label class="f">Número de periodos del año<select class="in" data-c="nper">'+[1,2,3,4,5,6].map(n=>'<option value="'+n+'"'+(NP()===n?' selected':'')+'>'+n+(n===1?' periodo':' periodos')+'</option>').join('')+'</select></label><div class="mut" style="margin-bottom:4px">Inicio de cada periodo (define a qué periodo pertenece cada asistencia)</div><div class="grid2">'+s.pstart.slice(0,NP()).map((md,i)=>'<label class="f">Periodo '+(i+1)+'<input class="in" type="date" data-c="pstart" data-i="'+i+'" value="'+new Date().getFullYear()+'-'+md+'"></label>').join('')+'</div><label class="f">Periodo actual<select class="in" data-c="set" data-k="period">'+Array.from({length:NP()},(_,i)=>i+1).map(p=>'<option value="'+p+'"'+(s.period===p?' selected':'')+'>Periodo '+p+'</option>').join('')+'</select></label></div><button class="btn sec blk" data-act="demo">Cargar datos de ejemplo</button><button class="btn red blk" style="margin-top:8px" data-act="wipe">Borrar todos los datos</button><p class="mut">Cuaderno del docente · versión de prueba. Tus datos se guardan solo en este dispositivo.</p>'}
 
 /* ---------- render ---------- */
-const VIEWS={home:vHome,notas:vNotas,cats:vCats,asistencia:vAsistencia,estudiantes:vEstudiantes,niveles:vNiveles,distrib:vDistrib,informes:vInformes,respaldo:vRespaldo,mas:vMas,ajustes:vAjustes,tema:vTema};
+const VIEWS={home:vHome,notas:vNotas,cats:vCats,asistencia:vAsistencia,estudiantes:vEstudiantes,niveles:vNiveles,distrib:vDistrib,informes:vInformes,respaldo:vRespaldo,mas:vMas,ajustes:vAjustes,tema:vTema,sync:vSync};
 function render(){
  applyTheme();const app=$('#app');const keepT=$('#toast');const old=$('main');const top=old?old.scrollTop:0;const v=U.view;
  if(!U.catId||(U.catId!=='__sum'&&U.cid&&!cats(U.cid).find(k=>k.id===U.catId)))U.catId=U.cid&&cats(U.cid)[0]?cats(U.cid)[0].id:null;
@@ -597,6 +703,7 @@ function justModal(sid){const x=attOf(U.cid,U.date,sid)||{};U.modal='<h2>Justifi
 
 /* ---------- acciones ---------- */
 const A={
+ syncconnect:()=>authStart(),synccancel:()=>{SY.dev=null;render()},syncnow:()=>syncNow(),syncoff:()=>askConfirm('¿Desconectar la cuenta de Google? Los datos de este dispositivo y el archivo de Drive se conservan.',syncDisconnect),
  pdf:t=>sharePdf(t.dataset.s),pdfsave:t=>sharePdf(t.dataset.s,true),
 
  tema:t=>{const T=TM();S.settings.tema=Object.assign(T,{id:t.dataset.id,glow:null,scan:null,sq:null});save();applyTheme();render()},
@@ -664,7 +771,7 @@ const A={
  delsnap:t=>{putSnaps(getSnaps().filter(x=>x.id!==t.dataset.id));render()},
  restorepaste:()=>{const v=($('#paste')||{}).value||'';if(!v.trim())return toast('Pega primero el texto de la copia');restoreFrom(v)},
  demo:()=>askConfirm('Se agregará el curso de ejemplo 10-A con estudiantes, notas y asistencia ficticios.',()=>{loadDemo();toast('Datos de ejemplo cargados');go('home')}),
- wipe:()=>askConfirm('Se borrarán todos los datos de este dispositivo (las copias guardadas se conservan).',()=>{S=defaults();U.cid=null;save();render()})
+ wipe:()=>askConfirm('Se borrarán todos los datos de este dispositivo (las copias guardadas se conservan).'+(syncOn()?' La sincronización con Google Drive se desconectará; los datos de Drive no se borran.':''),()=>{if(syncOn())syncDisconnect();S=defaults();U.cid=null;save();render()})
 };
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const f=A[t.dataset.act];if(f){if(t.tagName==='A'&&t.getAttribute('href')==='#')e.preventDefault();f(t,e)}});
 document.addEventListener('change',e=>{const t=e.target;const c=t.dataset&&t.dataset.c;if(!c)return;
@@ -673,6 +780,8 @@ document.addEventListener('change',e=>{const t=e.target;const c=t.dataset&&t.dat
  if(c==='tfx'){const k=t.dataset.k;S.settings.tema=Object.assign(TM(),{[k]:t.checked?1:0});save();applyTheme();render();return}
  if(c==='pdfopt'){U.pdf[t.dataset.k]=t.checked?1:0;render();return}
  if(c==='pdfobs'){S.settings.pdfObs=t.value;save();return}
+ if(c==='auth'){const au=getAu();au[t.dataset.k]=t.value.trim();putAu();return}
+ if(c==='syncopt'){const k=t.dataset.k;getSm().opt[k]=k==='every'?+t.value:t.checked;putSm();if(k==='every')render();return}
  if(c==='catname'){cats(U.cid).find(k=>k.id===t.dataset.id).name=t.value.trim()||'Categoría';save();return}
  if(c==='date'){U.date=t.value||today();render();return}
  if(c==='unote'){setAtt(U.cid,U.date,t.dataset.s,{un:t.value});save();return}
@@ -701,8 +810,8 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.form)retur
  if(f.dataset.form==='import'){let n=0;String(d.t).split(/\n/).forEach(l=>{const p=l.split(/[;\t]/).map(x=>x.trim());if(p[0]){S.students.push({id:uid(),courseId:U.cid,name:p[0],doc:'',pref:false,g:{name:p[1]||'',rel:'',phone:p[2]||'',email:p[3]||''}});n++}});toast(n+' estudiante(s) importados')}
  U.modal=null;save();render()});
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS[v]&&v!==U.view){U.view=v;U.modal=null;render()}});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')autoCheck('hide')});
-window.addEventListener('pagehide',()=>autoCheck('hide'));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){autoCheck('hide');syncAuto('hide')}else syncAuto('open')});
+window.addEventListener('pagehide',()=>autoCheck('hide'));setTimeout(()=>syncAuto('open'),2500);setInterval(()=>{if(document.visibilityState==='visible')syncAuto('tick')},6e4);
 
 /* ---------- datos de ejemplo ---------- */
 function loadDemo(){const c={id:uid(),name:'10-A',subject:'Química'};S.courses.push(c);U.cid=c.id;

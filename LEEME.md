@@ -18,3 +18,17 @@ Este proyecto envuelve la app web en una app Android (Capacitor). El APK se comp
 - Si la compilación falla, abre el paso en rojo en Actions y envíame el mensaje de error.
 - La app guarda los datos en el celular. Usa **Más > Copias de seguridad > Enviar copia a Drive / nube** para respaldarlos: dentro del APK abre el menú nativo de compartir de Android.
 - Para actualizar la app, reemplaza los archivos de `www/` en el repositorio y se compila un APK nuevo.
+
+## Actualizar sin perder datos (firma fija)
+
+Esta carpeta incluye `signing/debug.keystore`. El flujo de trabajo la usa en cada compilación, así que **todos los APK nuevos tienen la misma firma y se instalan encima del anterior conservando tus datos**.
+Sube también la carpeta `signing` al repositorio.
+
+Importante: el primer APK que instalaste antes de este cambio tenía otra firma. Para pasar a la firma fija solo esa vez:
+1. En la app abre **Más > Copias de seguridad** y envía una copia a tu Drive (o usa la sincronización con Drive si ya la tenías).
+2. Desinstala la app, instala el APK nuevo y restaura la copia (**Más > Copias de seguridad > Restaurar**) o conecta la sincronización.
+Desde ahí, cada versión nueva se instala encima sin desinstalar.
+
+## Sincronización con Google Drive
+
+En **Más > Sincronización** conectas tu cuenta de Google con un código (sin Play Services). Necesitas crear una vez un «ID de cliente OAuth» de tipo *Televisores y dispositivos de entrada limitada* en https://console.cloud.google.com (la guía paso a paso está dentro de la app). Usa los mismos ID y secreto en todos tus dispositivos. Los datos viajan en un archivo de tu propio Drive.
