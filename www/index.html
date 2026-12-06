@@ -102,7 +102,7 @@ const fdate=iso=>{const p=(iso||today()).split('-');return +p[2]+' '+MES[+p[1]-1
 const fmt=n=>(n==null||isNaN(n))?'–':n.toFixed(1).replace('.',',');
 const parseNote=v=>{const n=parseFloat(String(v).replace(',','.'));return(isNaN(n)||n<1||n>5)?null:Math.round(n*10)/10};
 const KEY='cuaderno_docente_v1',SNAPKEY='cuaderno_docente_snaps_v1';
-let S,U={view:'home',cid:null,period:4,catId:null,actId:null,date:today(),etab:'est',q:'',sel:null,dmode:'salon',labId:null,itype:'inasistencia',modal:null,ntab:'cat',atab:'dia',amode:'res',itab:'inf',etype:'ret',recStu:null,recNew:'',recRule:'cap',recType:'Recuperación',recObs:''};
+let S,U={pdf:{notas:1,asis:1,uni:1,all:0},view:'home',cid:null,period:4,catId:null,actId:null,date:today(),etab:'est',q:'',sel:null,dmode:'salon',labId:null,itype:'inasistencia',modal:null,ntab:'cat',atab:'dia',amode:'res',itab:'inf',etype:'ret',recStu:null,recNew:'',recRule:'cap',recType:'Recuperación',recObs:''};
 let mem=false,cb=null;
 
 /* ---------- datos ---------- */
@@ -357,8 +357,8 @@ function vAvisosCfg(){const av=S.settings.avisos;const k='ev_'+U.etype;
  h+='<button class="btn blk" style="margin-bottom:10px" data-act="avisos">Ver avisos pendientes ('+pendAv().length+')</button><div class="h">Mensaje de cada aviso</div><div class="chips">'+Object.keys(EVL).map(e=>'<button class="chip'+(U.etype===e?' on':'')+'" data-act="etype" data-v="'+e+'">'+EVL[e]+'</button>').join('')+'</div><label class="f">Plantilla editable (se guarda sola)<textarea class="in" id="tpl" data-c="tpl">'+esc(tplText(k))+'</textarea></label><div class="mut" style="margin-bottom:6px">Insertar dato</div><div class="chips">'+VARS2.map(v=>'<button class="chip" style="background:var(--blul);border-color:var(--blu);color:var(--bT);font-size:13px" data-act="ins" data-v="'+v+'">'+v+'</button>').join('')+'</div><button class="btn sec sm" data-act="tplreset">Restablecer plantilla</button>';
  return h}
 function vInformes(){
- const c=course();if(!c)return noCourse();let h=courseChips()+'<div class="seg" style="margin-bottom:10px"><button class="'+(U.itab==='inf'?'p':'')+'" data-act="itab" data-v="inf">Informes</button><button class="'+(U.itab==='av'?'p':'')+'" data-act="itab" data-v="av">Avisos al registrar</button></div>';
- if(U.itab==='av')return h+vAvisosCfg();h+=periodChips();
+ const c=course();if(!c)return noCourse();let h=courseChips()+'<div class="seg" style="margin-bottom:10px"><button class="'+(U.itab==='inf'?'p':'')+'" data-act="itab" data-v="inf">Informes</button><button class="'+(U.itab==='av'?'p':'')+'" data-act="itab" data-v="av">Avisos</button><button class="'+(U.itab==='pdf'?'p':'')+'" data-act="itab" data-v="pdf">Informe PDF</button></div>';
+ if(U.itab==='av')return h+vAvisosCfg();if(U.itab==='pdf')return h+vPdf();h+=periodChips();
  h+='<div class="chips">'+Object.keys(TPL).map(k=>'<button class="chip'+(U.itype===k?' on':'')+'" data-act="itype" data-v="'+k+'">'+TPL[k].n+'</button>').join('')+'</div>';
  h+='<label class="f">Plantilla editable (se guarda sola)<textarea class="in" id="tpl" data-c="tpl">'+esc(tplText(U.itype))+'</textarea></label>';
  h+='<div class="mut" style="margin-bottom:6px">Insertar dato</div><div class="chips">'+VARS.map(v=>'<button class="chip" style="background:var(--blul);border-color:var(--blu);color:var(--bT);font-size:13px" data-act="ins" data-v="'+v+'">'+v+'</button>').join('')+'</div><button class="btn sec sm" data-act="tplreset">Restablecer plantilla</button>';
@@ -366,7 +366,109 @@ function vInformes(){
  h+='<div class="h">Destinatarios sugeridos ('+R.length+')</div>';
  if(U.itype==='inasistencia')h+='<div class="mut" style="margin-bottom:8px">Estudiantes con '+S.settings.umbral+' o más inasistencias en el periodo '+U.period+' (cambia el umbral en Ajustes).</div>';
  h+=R.length?R.map(s=>{const msg=fill(tplText(U.itype),s);const ph=phone(s);const em=(s.g&&s.g.email)||'';
-  return'<div class="card"><div style="display:flex;align-items:center;gap:8px"><div class="grow"><b>'+esc(s.name)+'</b><div class="mut">'+(s.g&&s.g.name?esc(s.g.name):'Sin acudiente')+(ph?' · '+esc((s.g.phone)):'')+'</div></div></div><div style="font-size:13px;margin:8px 0;color:var(--mut);line-height:1.4">'+esc(msg)+'</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+sendBtns(s,msg,TPL[U.itype].n,'')+'<button class="btn sec sm" data-act="copymsg" data-s="'+s.id+'">Copiar</button></div>'+(!ph&&!em?'<div class="mut" style="margin-top:6px">Agrega teléfono o correo del acudiente en Estudiantes.</div>':'')+'</div>'}).join(''):'<div class="card mut">Ningún estudiante cumple esta situación en este momento.</div>';
+  return'<div class="card"><div style="display:flex;align-items:center;gap:8px"><div class="grow"><b>'+esc(s.name)+'</b><div class="mut">'+(s.g&&s.g.name?esc(s.g.name):'Sin acudiente')+(ph?' · '+esc((s.g.phone)):'')+'</div></div></div><div style="font-size:13px;margin:8px 0;color:var(--mut);line-height:1.4">'+esc(msg)+'</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+sendBtns(s,msg,TPL[U.itype].n,'')+'<button class="btn sec sm" data-act="copymsg" data-s="'+s.id+'">Copiar</button><button class="btn sec sm" data-act="pdf" data-s="'+s.id+'">PDF</button></div>'+(!ph&&!em?'<div class="mut" style="margin-top:6px">Agrega teléfono o correo del acudiente en Estudiantes.</div>':'')+'</div>'}).join(''):'<div class="card mut">Ningún estudiante cumple esta situación en este momento.</div>';
+ return h}
+
+
+/* ---------- informe PDF ---------- */
+const HW=[278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584],HB=[278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584];
+const WIN={'–':0x96,'—':0x97,'•':0x95,'“':0x93,'”':0x94,'’':0x92,'‘':0x91,'…':0x85,'€':0x80};
+const SPW={'–':556,'—':1000,'•':350,'·':278,'°':400,'¿':556,'¡':333,'…':1000,'“':333,'”':333,'’':222,'‘':222};
+function pdfEnc(t){let o='';for(const ch of String(t==null?'':t)){let c=ch.charCodeAt(0);if(c>255)c=WIN[ch]||63;if(c<32)c=32;o+=String.fromCharCode(c)}return o}
+function pdfW(t,sz,b){let w=0;const T=b?HB:HW;for(const ch of String(t)){let c=ch.charCodeAt(0);if(c>=32&&c<=126){w+=T[c-32]}else{const n=ch.normalize('NFD')[0];const nc=n?n.charCodeAt(0):0;w+=(nc>=32&&nc<=126)?T[nc-32]:(SPW[ch]||556)}}return w*sz/1000}
+function pdfFit(t,w,sz,b){t=String(t);if(pdfW(t,sz,b)<=w)return t;while(t.length>1&&pdfW(t+'…',sz,b)>w)t=t.slice(0,-1);return t+'…'}
+function pdfWrap(t,w,sz,b){const out=[];String(t).split(/\r?\n/).forEach(par=>{let line='';par.split(/\s+/).forEach(wd=>{if(!wd)return;const tr=line?line+' '+wd:wd;if(pdfW(tr,sz,b)<=w||!line)line=tr;else{out.push(line);line=wd}});out.push(line)});return out}
+function PdfDoc(){const W=595.28,H=841.89,pages=[];let ops=null;
+ const col=h=>{h=h.replace('#','');return[0,2,4].map(i=>(parseInt(h.slice(i,i+2),16)/255).toFixed(3)).join(' ')};
+ const E=t=>pdfEnc(t).replace(/[\\()]/g,'\\$&');
+ const api={W:W,H:H,
+  add(){ops=[];pages.push(ops)},
+  txt(x,y,t,sz,o){o=o||{};const w=pdfW(t,sz,o.b);if(o.al==='r')x=x-w;else if(o.al==='c')x=x-w/2;ops.push('BT /'+(o.b?'F2':'F1')+' '+sz+' Tf '+col(o.c||'#17302A')+' rg '+x.toFixed(2)+' '+(H-y).toFixed(2)+' Td ('+E(t)+') Tj ET')},
+  rect(x,y,w,h,o){o=o||{};let op='';if(o.f)op+=col(o.f)+' rg ';if(o.s)op+=col(o.s)+' RG '+(o.lw||.6)+' w ';ops.push(op+x.toFixed(2)+' '+(H-y-h).toFixed(2)+' '+w.toFixed(2)+' '+h.toFixed(2)+' re '+(o.f&&o.s?'B':o.f?'f':'S'))},
+  ln(x1,y1,x2,y2,c,lw){ops.push(col(c||'#CCCCCC')+' RG '+(lw||.6)+' w '+x1.toFixed(2)+' '+(H-y1).toFixed(2)+' m '+x2.toFixed(2)+' '+(H-y2).toFixed(2)+' l S')},
+  count(){return pages.length},
+  finish(foot){const n=pages.length;pages.forEach((pg,i)=>{ops=pg;api.ln(40,H-40,W-40,H-40,'#BBBBBB',.5);api.txt(40,H-28,foot,8,{c:'#666666'});api.txt(W-40,H-28,'Página '+(i+1)+' de '+n,8,{c:'#666666',al:'r'})});
+   let out='%PDF-1.4\n';const off=[];const O=[];O[1]='<< /Type /Catalog /Pages 2 0 R >>';
+   O[2]='<< /Type /Pages /Kids ['+pages.map((_,i)=>(5+2*i)+' 0 R').join(' ')+'] /Count '+n+' >>';
+   O[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';O[4]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+   pages.forEach((pg,i)=>{const c=pg.join('\n');O[5+2*i]='<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(6+2*i)+' 0 R >>';O[6+2*i]='<< /Length '+c.length+' >>\nstream\n'+c+'\nendstream'});
+   for(let i=1;i<O.length;i++){off[i]=out.length;out+=i+' 0 obj\n'+O[i]+'\nendobj\n'}
+   const xr=out.length;out+='xref\n0 '+O.length+'\n0000000000 65535 f \n'+off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+O.length+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF';
+   const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;return u}};
+ return api}
+const dmy=iso=>{const a=String(iso||'').split('-');return a.length===3?a[2]+'/'+a[1]+'/'+a[0]:(iso||'')};
+function reportPdf(sid){
+ const s=stu(sid),c=course(s.courseId),set=S.settings,O=U.pdf,pass=set.pass;
+ const P=O.all?Array.from({length:NP()},(_,i)=>i+1):[U.period];
+ const d=PdfDoc(),W=d.W,H=d.H,M=40,CW=W-2*M,G='#0B6B55',GL='#E3F1EC',RD='#A12A2A';let y=0,first=true;
+ const newPage=()=>{d.add();if(first){first=false;d.rect(0,0,W,86,{f:G});d.txt(M,38,'Informe académico y de convivencia',17,{b:1,c:'#FFFFFF'});d.txt(M,58,(set.institucion||'Institución educativa'),10.5,{c:'#E3F1EC'});d.txt(M,74,'Emitido el '+dmy(today()),9,{c:'#E3F1EC'});d.txt(W-M,74,(set.docente?'Docente: '+set.docente:''),9,{c:'#E3F1EC',al:'r'});y=106}
+  else{d.txt(M,34,s.name+' · '+c.name+(O.all?' · Año lectivo':' · Periodo '+U.period),9,{c:'#666666'});d.ln(M,40,W-M,40,'#BBBBBB',.5);y=58}};
+ const need=h=>{if(y+h>H-56)newPage()};
+ const sect=t=>{need(40);y+=6;d.txt(M,y+11,t,12.5,{b:1,c:G});d.ln(M,y+17,W-M,y+17,G,1);y+=28};
+ const para=(t,sz,o)=>{o=o||{};pdfWrap(t,CW-(o.ind||0),sz,o.b).forEach(l=>{need(sz+5);d.txt(M+(o.ind||0),y+sz,l,sz,{b:o.b,c:o.c});y+=sz+4})};
+ const tbl=(cols,rows)=>{const rh=17;need(rh*2);let x=M;d.rect(M,y,CW,rh,{f:'#E8EEEB'});cols.forEach(k=>{d.txt(k.al==='r'?x+k.w-5:k.al==='c'?x+k.w/2:x+5,y+12,k.t,8.5,{b:1,al:k.al});x+=k.w});y+=rh;
+  rows.forEach(r=>{need(rh);if(r.f)d.rect(M,y,CW,rh,{f:r.f});x=M;cols.forEach((k,i)=>{const v=r.c[i]==null?'':String(r.c[i]);const tc=(r.cc&&r.cc[i])||r.col;d.txt(k.al==='r'?x+k.w-5:k.al==='c'?x+k.w/2:x+5,y+12,pdfFit(v,k.w-9,8.5,r.b),8.5,{b:r.b,c:tc,al:k.al});x+=k.w});d.ln(M,y+rh,W-M,y+rh,'#DDDDDD',.4);y+=rh});y+=6};
+ newPage();
+ /* datos del estudiante */
+ d.rect(M,y,CW,60,{f:'#F6F8F7',s:'#CCD6D1'});d.txt(M+10,y+19,s.name,14,{b:1});
+ d.txt(M+10,y+36,'Curso: '+c.name+(c.subject||set.asignatura?'  ·  Asignatura: '+(c.subject||set.asignatura):'')+'  ·  '+(O.all?'Año lectivo (todos los periodos)':'Periodo '+U.period),9.5,{c:'#444444'});
+ const gn=s.g&&s.g.name?'Acudiente: '+s.g.name:'';d.txt(M+10,y+51,gn,9.5,{c:'#444444'});y+=74;
+ /* resumen */
+ const ST={a:0,r:0,u:0,j:0,reg:0,p:0};const dets=[];
+ Object.keys(S.att[c.id]||{}).sort().forEach(dt=>{const pp=periodOf(dt);if(P.indexOf(pp)<0)return;const x=S.att[c.id][dt][s.id];if(!x||!(x.s||x.uni))return;if(x.s){ST.reg++;if(x.s==='P')ST.p++;if(x.s==='A'){ST.a++;if(x.j)ST.j++}if(x.s==='R')ST.r++}if(x.uni)ST.u++;dets.push({dt:dt,x:x,p:pp})});
+ const pc=ST.reg?Math.round((ST.p+ST.r)/ST.reg*100):null;
+ const defs=P.map(p=>defin(sid,c.id,p).v);const dv=defs.filter(v=>v!=null);const dfin=dv.length?dv.reduce((a,b)=>a+b,0)/dv.length:null;
+ const tiles=[];if(O.notas)tiles.push([O.all?'Promedio de definitivas':'Nota definitiva',fmt(dfin),dfin!=null&&dfin<pass?RD:G]);
+ if(O.asis){tiles.push(['Asistencia',pc==null?'–':pc+'%','#17302A']);tiles.push(['Inasistencias',String(ST.a),ST.a?RD:'#17302A']);tiles.push(['Retardos',String(ST.r),'#17302A'])}
+ if(O.uni)tiles.push(['Faltas de uniforme',String(ST.u),ST.u?'#8A4B00':'#17302A']);
+ if(tiles.length){const tw=(CW-(tiles.length-1)*8)/tiles.length;tiles.forEach((t,i)=>{const x=M+i*(tw+8);d.rect(x,y,tw,52,{f:GL});d.txt(x+tw/2,y+30,t[1],20,{b:1,c:t[2],al:'c'});d.txt(x+tw/2,y+45,t[0],8,{c:'#444444',al:'c'})});y+=66}
+ /* notas */
+ if(O.notas){sect('Notas');
+  if(O.all){const rows=P.map((p,i)=>{const v=defs[i];return{c:['Periodo '+p,v==null?'Sin notas':fmt(v),v==null?'':(v<pass?'En riesgo':'Aprobado')],cc:[null,null,v!=null&&v<pass?RD:G],b:0}});
+   tbl([{t:'Periodo',w:CW-230},{t:'Definitiva',w:110,al:'r'},{t:'Estado',w:120}],rows)}
+  P.forEach(p=>{need(60);if(O.all||P.length>1){d.txt(M,y+10,'Periodo '+p,10.5,{b:1});y+=18}
+   const C=cats(c.id);const rows=[];let any=false;
+   C.forEach(k=>{const A=acts(c.id,k.id,p);const av=catAvg(sid,c.id,k.id,p);rows.push({c:[k.name+'  ·  '+k.pct+'%','',av==null?'sin notas':'Prom. '+fmt(av)],b:1,f:'#F1F5F3'});
+    A.forEach(a=>{const g=S.grades[a.id+'|'+sid];const miss=g==null&&S.missing[a.id+'|'+sid];any=true;rows.push({c:['     '+a.name,dmy(a.date),miss?'No entregó':fmt(g)],cc:[null,null,miss?RD:(g!=null&&g<pass?RD:null)]})});
+    if(!A.length)rows.push({c:['     (sin actividades en este periodo)','',''],col:'#888888'})});
+   if(any||C.length)tbl([{t:'Categoría / actividad',w:CW-190},{t:'Fecha',w:80,al:'c'},{t:'Nota',w:110,al:'r'}],rows);
+   const df=defin(sid,c.id,p);need(52);
+   if(df.v==null){para('Sin notas registradas en este periodo.',9.5,{c:'#666666'})}
+   else{const rec=S.recoveries.filter(x=>x.sid===sid&&x.period===p).slice(-1)[0];
+    para('Nota base ponderada: '+fmt(df.base)+'. Se pondera con las categorías que tienen notas.',9,{c:'#555555'});
+    if(rec)para((rec.type||'Recuperación')+' ('+dmy(rec.date)+'): nota anterior '+fmt(rec.prev)+', nota nueva '+fmt(rec.nueva)+'. Regla: '+({replace:'reemplaza la definitiva',avg:'promedio con la nota anterior',cap:'tope de '+fmt(pass)}[rec.rule]||rec.rule)+(rec.obs?'. '+rec.obs:''),9,{c:'#555555'});
+    need(34);d.rect(M,y+2,CW,26,{f:df.v<pass?'#FBE3E1':GL});d.txt(M+10,y+19,'NOTA DEFINITIVA'+(O.all||P.length>1?' DEL PERIODO '+p:''),10,{b:1});d.txt(W-M-10,y+20,fmt(df.v)+'  ·  '+(df.v<pass?'En riesgo (mínimo '+fmt(pass)+')':'Aprobado'),11,{b:1,c:df.v<pass?RD:G,al:'r'});y+=38;
+    const ga=groupAvg(c.id,p);if(ga!=null)para('Promedio del curso en este periodo: '+fmt(ga)+'.',8.5,{c:'#666666'})}
+   y+=4})}
+ /* asistencia */
+ if(O.asis){sect('Récord de asistencia');
+  const t0=[{t:'Clases registradas',v:ST.reg},{t:'Presente',v:ST.p},{t:'Retardos',v:ST.r},{t:'Inasistencias',v:ST.a},{t:'Justificadas',v:ST.j}];
+  need(40);const tw=CW/t0.length;t0.forEach((t,i)=>{d.txt(M+i*tw+tw/2,y+14,String(t.v),14,{b:1,al:'c'});d.txt(M+i*tw+tw/2,y+27,t.t,8,{c:'#555555',al:'c'})});y+=40;
+  const ev=dets.filter(z=>z.x.s==='A'||z.x.s==='R');
+  if(ev.length)tbl([{t:'Fecha',w:80},{t:'Situación',w:100},{t:'Justificación / observación',w:CW-180}],ev.map(z=>({c:[dmy(z.dt)+(O.all?'  (P'+z.p+')':''),z.x.s==='A'?(z.x.j?'Inasistencia justificada':'Inasistencia'):'Retardo',z.x.j||''],cc:[null,z.x.s==='A'&&!z.x.j?RD:'#8A4B00',null]})));
+  else para(ST.reg?'Sin inasistencias ni retardos en el periodo. ¡Excelente!':'No hay asistencia registrada en el periodo.',9.5,{c:'#555555'})}
+ /* uniforme */
+ if(O.uni){sect('Cumplimiento del uniforme');const un=dets.filter(z=>z.x.uni);
+  if(un.length){para('Incumplimientos registrados: '+un.length+'.',9.5);tbl([{t:'Fecha',w:80},{t:'Observación',w:CW-80}],un.map(z=>({c:[dmy(z.dt)+(O.all?'  (P'+z.p+')':''),z.x.un||'Sin observación']})))}
+  else para('Sin incumplimientos del uniforme registrados. ¡Gracias por el apoyo!',9.5,{c:'#555555'})}
+ /* observaciones y firma */
+ const ob=(set.pdfObs||'').trim();if(ob){sect('Observaciones del docente');para(ob,10)}
+ need(70);y+=34;d.ln(M,y,M+200,y,'#444444',.7);d.txt(M,y+13,set.docente||'Docente',9.5,{b:1});d.txt(M,y+25,(c.subject||set.asignatura||'')+(set.institucion?' · '+set.institucion:''),8.5,{c:'#555555'});
+ return d.finish('Cuaderno del docente · '+s.name+' · '+c.name)}
+function b64(u){let b='';for(let i=0;i<u.length;i+=0x8000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(b)}
+async function sharePdf(sid,save){const s=stu(sid);if(!s)return;let u;try{u=reportPdf(sid)}catch(e){toast('No se pudo generar el PDF: '+e.message);return}
+ const name=('Informe-'+s.name.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g,'').trim().replace(/\s+/g,'-')+'-'+(U.pdf.all?'anual':'P'+U.period)+'.pdf');
+ if(nat()){try{const C=window.Capacitor;const FS=C.registerPlugin('Filesystem'),SH=C.registerPlugin('Share');const r=await FS.writeFile({path:name,data:b64(u),directory:'CACHE'});await SH.share({title:'Informe de '+s.name,url:r.uri,dialogTitle:'Enviar informe por…'});toast('Informe listo');return}catch(e){if(/cancel/i.test(String(e&&(e.message||e))))return;toast('No se pudo abrir el menú de compartir');return}}
+ const blob=new Blob([u],{type:'application/pdf'});
+ if(!save){try{const f=new File([blob],name,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Informe de '+s.name});return}}catch(e){if(e&&e.name==='AbortError')return}}
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Descargando '+name)}catch(e){toast('Tu navegador no permite descargar archivos')}}
+function vPdf(){const c=course();const O=U.pdf;const L=studs(c.id);
+ const ck=(k,l)=>'<label class="chk"><input type="checkbox" data-c="pdfopt" data-k="'+k+'"'+(O[k]?' checked':'')+'><span>'+l+'</span></label>';
+ let h=O.all?'':periodChips();
+ h+='<div class="card"><div class="h" style="margin-top:0">Qué incluir</div>'+ck('notas','Notas por categoría y nota definitiva')+ck('asis','Récord de asistencia (inasistencias, retardos, justificaciones)')+ck('uni','Cumplimiento del uniforme')+ck('all','Todo el año (todos los periodos) en lugar de un solo periodo')+
+  '<label class="f" style="margin-top:8px">Observaciones del docente (opcional, aparecen al final del informe)<textarea class="in" data-c="pdfobs" style="min-height:80px" placeholder="Ej.: Se recomienda reforzar los talleres de laboratorio.">'+esc(S.settings.pdfObs||'')+'</textarea></label></div>';
+ h+='<div class="mut" style="margin-bottom:8px">Toca <b>Compartir PDF</b> y elige WhatsApp o tu correo: el archivo se adjunta solo; luego escoge al acudiente.</div>';
+ h+=L.length?L.map(s=>{const ph=(s.g&&s.g.phone)||'';return'<div class="card"><div class="row" style="border:0;min-height:0"><div class="grow"><b>'+esc(s.name)+'</b><div class="mut">'+(s.g&&s.g.name?esc(s.g.name):'Sin acudiente')+(ph?' · '+esc(ph):'')+'</div></div></div><div style="display:flex;gap:8px;margin-top:6px"><button class="btn sm" style="flex:1" data-act="pdf" data-s="'+s.id+'">Compartir PDF</button><button class="btn sec sm" data-act="pdfsave" data-s="'+s.id+'">Descargar</button></div></div>'}).join(''):'<div class="card mut">Este curso aún no tiene estudiantes.</div>';
  return h}
 
 /* ---------- respaldo ---------- */
@@ -495,6 +597,7 @@ function justModal(sid){const x=attOf(U.cid,U.date,sid)||{};U.modal='<h2>Justifi
 
 /* ---------- acciones ---------- */
 const A={
+ pdf:t=>sharePdf(t.dataset.s),pdfsave:t=>sharePdf(t.dataset.s,true),
 
  tema:t=>{const T=TM();S.settings.tema=Object.assign(T,{id:t.dataset.id,glow:null,scan:null,sq:null});save();applyTheme();render()},
  tacc:t=>{S.settings.tema=Object.assign(TM(),{acc:t.dataset.k});save();applyTheme();render()},
@@ -568,6 +671,8 @@ document.addEventListener('change',e=>{const t=e.target;const c=t.dataset&&t.dat
  if(c==='grade'){const a=t.dataset.a,s=t.dataset.s;if(t.value.trim()===''){delete S.grades[a+'|'+s];dropAviso(['nota'],s,null,a)}else{const n=parseNote(t.value);if(n==null){toast('Escribe una nota entre 1,0 y 5,0');t.value=fmt(S.grades[a+'|'+s]);return}S.grades[a+'|'+s]=n;t.value=fmt(n);if(S.missing[a+'|'+s]){delete S.missing[a+'|'+s];dropAviso(['tarea'],s,null,a)}if(n<S.settings.pass)queueAviso('nota',s,{aid:a,date:today()});else dropAviso(['nota'],s,null,a)}
   save();const cc=course();const d=defin(s,cc.id,U.period);const el=$('#def-'+s);if(el){el.textContent=fmt(d.v);el.style.color=d.v!=null&&d.v<S.settings.pass?'var(--red)':'var(--acc)'}const g=$('#gavg');if(g)g.textContent=fmt(groupAvg(cc.id,U.period));const g2=$('#gavg2');if(g2)g2.textContent=fmt(groupAvg(cc.id,U.period));cats(cc.id).forEach(k=>{const el=$('#ca-'+s+'-'+k.id);if(el)el.textContent=fmt(catAvg(s,cc.id,k.id,U.period))});return}
  if(c==='tfx'){const k=t.dataset.k;S.settings.tema=Object.assign(TM(),{[k]:t.checked?1:0});save();applyTheme();render();return}
+ if(c==='pdfopt'){U.pdf[t.dataset.k]=t.checked?1:0;render();return}
+ if(c==='pdfobs'){S.settings.pdfObs=t.value;save();return}
  if(c==='catname'){cats(U.cid).find(k=>k.id===t.dataset.id).name=t.value.trim()||'Categoría';save();return}
  if(c==='date'){U.date=t.value||today();render();return}
  if(c==='unote'){setAtt(U.cid,U.date,t.dataset.s,{un:t.value});save();return}
