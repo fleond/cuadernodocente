@@ -31,6 +31,11 @@ jobs:
       - name: Generar iconos (si falla se usa el icono por defecto)
         run: npx capacitor-assets generate --android || true
 
+      - name: Usar siempre la misma firma (permite actualizar sin desinstalar)
+        run: |
+          mkdir -p ~/.android
+          cp signing/debug.keystore ~/.android/debug.keystore
+
       - name: Compilar APK de depuración
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
