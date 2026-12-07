@@ -31,14 +31,22 @@ jobs:
       - name: Generar iconos (si falla se usa el icono por defecto)
         run: npx capacitor-assets generate --android || true
 
-      - name: Usar siempre la misma firma (permite actualizar sin desinstalar)
+      - name: Verificar firma fija
         run: |
-          mkdir -p ~/.android
-          cp signing/debug.keystore ~/.android/debug.keystore
+          test -f signing/debug.keystore || { echo "::error::Falta signing/debug.keystore en el repositorio. Súbela (carpeta signing) o cada APK tendrá otra firma y no se podrá actualizar."; exit 1; }
+          keytool -list -keystore signing/debug.keystore -storepass android | head -5
+
+      - name: Fijar firma y número de versión
+        run: python3 scripts/patch_gradle.py ${{ github.run_number }}
 
       - name: Compilar APK de depuración
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
+
+      - name: Mostrar huella de la firma (debe ser igual en todas las compilaciones)
+        run: |
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $APKSIGNER verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA-256"
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4

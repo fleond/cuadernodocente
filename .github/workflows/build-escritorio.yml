@@ -1,0 +1,54 @@
+name: Compilar Windows y Linux
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  escritorio:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            objetivo: --win
+            nombre: cuaderno-docente-windows
+            ruta: desktop/dist/*.exe
+          - os: ubuntu-latest
+            objetivo: --linux
+            nombre: cuaderno-docente-linux
+            ruta: desktop/dist/*.AppImage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Copiar la app (misma que usa el APK)
+        shell: bash
+        run: |
+          mkdir -p desktop/app
+          cp www/* desktop/app/
+
+      - name: Instalar dependencias
+        working-directory: desktop
+        run: npm install
+
+      - name: Probar el puente de red
+        working-directory: desktop
+        run: npm test
+
+      - name: Compilar
+        working-directory: desktop
+        shell: bash
+        run: npx electron-builder ${{ matrix.objetivo }} --publish never -c.extraMetadata.version=1.0.${{ github.run_number }}
+
+      - name: Guardar instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.nombre }}
+          path: ${{ matrix.ruta }}
+          if-no-files-found: error
