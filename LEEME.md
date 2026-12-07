@@ -43,3 +43,34 @@ Si ya usas la sincronización en dos dispositivos: sincroniza en ambos antes de 
 
 - En Estudiantes, Notas y Asistencia puedes ordenar la lista **por nombre o por apellido**. En **Más > Ajustes > Listados de estudiantes** indicas cómo escribes los nombres (nombres y luego apellidos, o al revés) y si tienen uno o dos apellidos. Si algún estudiante no se ordena bien, escribe sus apellidos en el campo opcional «Apellidos» de su ficha.
 - **Ruleta** (botón en Estudiantes y en Inicio): elige un estudiante al azar (por defecto solo presentes hoy y sin repetir hasta terminar la ronda) y desde la misma pantalla guardas su nota en la **actividad en curso** o como **Participación**.
+
+
+## Si Android pide desinstalar al instalar una versión nueva
+
+Android solo actualiza encima si la nueva APK tiene la **misma firma** y un **versionCode mayor**. Este proyecto lo garantiza así:
+
+1. La carpeta `signing/` (con `debug.keystore`) y `scripts/` deben estar en tu repositorio de GitHub, junto con `.github/workflows/build-apk.yml`.
+2. Cada compilación usa esa firma y pone `versionCode = número de ejecución` (sube solo).
+3. En el registro de la ejecución, el paso "Mostrar huella de la firma" imprime el SHA-256: debe ser **idéntico** en todas las compilaciones.
+
+La APK que ya tienes instalada se firmó con otra llave, así que **una última vez** hay que desinstalar: antes haz una copia (Más → Copias de seguridad, o sincroniza con Drive). Después de instalar la APK nueva, restaura. Desde ahí se actualiza sin borrar nada.
+
+Mantén el repositorio **privado**: la llave de firma está dentro.
+
+
+## Versión para Windows y Linux
+
+La carpeta `desktop/` envuelve la misma app con Electron. El flujo `.github/workflows/build-escritorio.yml` copia `www/` a `desktop/app/` y compila:
+
+- **Windows**: artefacto `cuaderno-docente-windows` (instalador `.exe`; no necesita permisos de administrador).
+- **Linux**: artefacto `cuaderno-docente-linux` (`.AppImage`). Dale permiso de ejecución (clic derecho → Propiedades → Permitir ejecutar, o `chmod +x`) y ábrelo con doble clic.
+
+Se ejecuta con cada subida a GitHub o a mano desde Actions → "Compilar Windows y Linux" → Run workflow.
+
+**Sincronizar con el celular:** en Más → Sincronización escribe el mismo ID y secreto de cliente de Google y autoriza con el código. Ambas versiones usan el mismo archivo de Drive.
+
+Notas:
+- Windows mostrará "Windows protegió su PC" porque el instalador no tiene certificado de pago: Más información → Ejecutar de todas formas.
+- Los datos quedan en el perfil de usuario del equipo; instalar una versión nueva encima no los borra.
+- Los recordatorios de copia semanal solo existen en el celular; en el escritorio usa la sincronización o Más → Copias de seguridad.
+- Cuando cambies `www/index.html` (nueva versión de la app), súbelo y se regeneran el APK y los instaladores de escritorio.
