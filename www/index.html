@@ -543,7 +543,7 @@ function httpErr(r,pre){const e=new Error((pre||'Error')+' ('+r.status+')'+(r.da
 async function authStart(){const au=getAu();au.cid=(au.cid||'').trim();au.sec=(au.sec||'').trim();if(!au.cid||!au.sec){toast('Escribe el ID y el secreto de cliente');return}
  SY.err='';try{const r=await http('POST','https://oauth2.googleapis.com/device/code',{form:{client_id:au.cid,scope:SCOPE}});if(r.status!==200)throw httpErr(r,'Google rechazó la solicitud');
   SY.dev={code:r.data.device_code,user:r.data.user_code,url:r.data.verification_url||'https://www.google.com/device',exp:Date.now()+(r.data.expires_in||1800)*1000,int:(r.data.interval||5)*1000};putAu();render();authPoll(SY.dev)}
- catch(e){SY.err=/Failed to fetch|NetworkError/i.test(e.message)?'Sin conexión o el navegador bloquea la conexión. Usa la app instalada (APK) con internet.':e.message;render()}}
+ catch(e){SY.err=/Failed to fetch|NetworkError/i.test(e.message)?'Sin conexión o el navegador bloquea la conexión. Usa la app instalada (celular o escritorio) con internet.':e.message;render()}}
 async function authPoll(dev){const au=getAu();
  while(SY.dev===dev){await new Promise(r=>setTimeout(r,dev.int));if(SY.dev!==dev)return;if(Date.now()>dev.exp){SY.dev=null;SY.err='El código venció. Vuelve a intentarlo.';render();return}
   let r;try{r=await http('POST','https://oauth2.googleapis.com/token',{form:{client_id:au.cid,client_secret:au.sec,device_code:dev.code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'}})}catch(e){continue}
