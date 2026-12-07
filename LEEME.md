@@ -38,3 +38,8 @@ En **Más > Sincronización** conectas tu cuenta de Google con un código (sin P
 En **Más > Años lectivos** (o tocando el año en el encabezado) eliges el año con el que trabajas. Cada año guarda por separado sus cursos, estudiantes, notas, asistencia, nivelaciones y distribución del aula. Al crear un año nuevo puedes copiar los cursos, las categorías con sus porcentajes y, si quieres, los estudiantes (sin notas ni asistencia). Los datos que ya tenías quedan en el año de sus fechas más recientes. Las copias de seguridad y la sincronización con Drive incluyen todos los años.
 
 Si ya usas la sincronización en dos dispositivos: sincroniza en ambos antes de actualizar la app, y luego actualiza los dos.
+
+## Orden de listas y ruleta
+
+- En Estudiantes, Notas y Asistencia puedes ordenar la lista **por nombre o por apellido**. En **Más > Ajustes > Listados de estudiantes** indicas cómo escribes los nombres (nombres y luego apellidos, o al revés) y si tienen uno o dos apellidos. Si algún estudiante no se ordena bien, escribe sus apellidos en el campo opcional «Apellidos» de su ficha.
+- **Ruleta** (botón en Estudiantes y en Inicio): elige un estudiante al azar (por defecto solo presentes hoy y sin repetir hasta terminar la ronda) y desde la misma pantalla guardas su nota en la **actividad en curso** o como **Participación**.
