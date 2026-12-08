@@ -14,7 +14,7 @@
     "electron-builder": "^24.13.3"
   },
   "build": {
-    "appId": "co.docente.cuaderno.escritorio",
+    "appId": "io.github.fleond.cuadernodocente.escritorio",
     "productName": "Cuaderno del docente",
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["main.js", "preload.js", "net.js", "app/**/*"],

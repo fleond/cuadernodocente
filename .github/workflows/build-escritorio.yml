@@ -1,8 +1,6 @@
-name: Compilar Windows y Linux
+name: Prueba - compilar Windows y Linux (no es para distribuir)
 
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
 
 jobs:

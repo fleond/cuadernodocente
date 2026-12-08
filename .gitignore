@@ -3,3 +3,9 @@ android/
 desktop/node_modules/
 desktop/dist/
 desktop/app/
+
+# Nunca subir llaves de firma
+*.keystore
+*.jks
+keystore*.b64
+release.keystore
