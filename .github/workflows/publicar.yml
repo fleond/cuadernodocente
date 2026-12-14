@@ -1,9 +1,18 @@
 name: Publicar versión (APK, Windows y Linux)
 
-# Se ejecuta al subir una etiqueta de versión, por ejemplo v1.0.0
+# Se ejecuta al subir una etiqueta de versión (v1.0.0) o a mano desde Actions > Run workflow
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión a publicar (empieza con v, por ejemplo v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+env:
+  VERSION: ${{ github.event.inputs.version || github.ref_name }}
 
 permissions:
   contents: write
@@ -11,8 +20,6 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
-    env:
-      VERSION: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -120,7 +127,7 @@ jobs:
       - name: Compilar
         working-directory: desktop
         shell: bash
-        run: npx electron-builder ${{ matrix.objetivo }} --publish never -c.extraMetadata.version=${GITHUB_REF_NAME#v}
+        run: npx electron-builder ${{ matrix.objetivo }} --publish never -c.extraMetadata.version=${VERSION#v}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -147,7 +154,9 @@ jobs:
       - name: Crear la publicación en GitHub
         uses: softprops/action-gh-release@v2
         with:
-          name: Cuaderno del docente ${{ github.ref_name }}
+          tag_name: ${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: Cuaderno del docente ${{ env.VERSION }}
           generate_release_notes: true
           body: |
             ## Cómo instalar
