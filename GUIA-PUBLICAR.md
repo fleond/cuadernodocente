@@ -37,6 +37,13 @@ Después borra `keystore.b64` del computador.
 Sube el contenido de la carpeta al repositorio (incluye `.github/workflows/`, `scripts/`, `desktop/`, `www/`, `resources/`, `LICENSE`, `PRIVACIDAD.md`). Puedes borrar la carpeta `signing/` si todavía existe.
 
 ## 5. Publicar la versión
+
+**Opción A, el botón (la más simple):**
+1. En el repositorio entra a **Actions**, elige **Publicar versión (APK, Windows y Linux)** en la lista de la izquierda.
+2. Pulsa **Run workflow**, escribe la versión (por ejemplo `v1.0.0`) y confirma. El botón solo aparece si el archivo `.github/workflows/publicar.yml` está en la rama principal (`main`) y las Actions están activadas (Settings > Actions > General > Allow all actions).
+3. El flujo crea la etiqueta y la publicación solo.
+
+**Opción B, con una etiqueta:**
 1. En el repositorio: **Releases > Draft a new release**.
 2. En *Choose a tag* escribe `v1.0.0` y pulsa **Create new tag on publish**.
 3. Pulsa **Publish release**. (También sirve crear la etiqueta desde la terminal con `git tag v1.0.0 && git push origin v1.0.0`.)

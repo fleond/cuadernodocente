@@ -21,6 +21,15 @@ La app guarda los datos en el propio dispositivo. Usa **Más > Copias de segurid
 
 En **Más > Sincronización** conectas tu cuenta de Google con un código (sin Play Services). Necesitas crear una vez un «ID de cliente OAuth» de tipo *Televisores y dispositivos de entrada limitada* en https://console.cloud.google.com (la guía paso a paso está dentro de la app). Usa los mismos ID y secreto en todos tus dispositivos. Los datos viajan en un archivo de tu propio Drive.
 
+## Varios usuarios en el mismo dispositivo
+
+**Más > Usuarios:** cada docente tiene su propio perfil, con sus cursos, estudiantes, notas, asistencia, horario, planeación, copias de seguridad y su propia cuenta de Google Drive (archivo de sincronización aparte). Los datos de un usuario nunca se mezclan con los de otro. Los datos que ya tenías quedan en el «Usuario principal».
+
+- Cada perfil puede tener un **PIN** de 4 a 8 números (evita entrar por descuido; no cifra los datos).
+- Con dos o más usuarios, al abrir la app pregunta quién la usa (se puede desactivar). Un chip con las iniciales en el encabezado permite cambiar de usuario en cualquier momento.
+- Los recordatorios de clase del celular son los del usuario que está en uso.
+- Eliminar un usuario borra sus datos de este dispositivo; si usa Drive, sus datos siguen allí.
+
 ## Horario docente y planeación
 
 - **Más > Horario docente:** registras tus clases por día y hora (varios días a la vez), con curso, asignatura y aula. Ves la carga académica semanal, el aviso de la clase en curso y, al tocar una clase, entras directo a **Pasar lista**, **Ver notas** o la **Planeación** de ese grupo. No permite dos clases que se crucen. Al abrir la app durante una clase se selecciona sola el grupo (se puede apagar).
