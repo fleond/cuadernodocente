@@ -21,6 +21,14 @@ La app guarda los datos en el propio dispositivo. Usa **Más > Copias de segurid
 
 En **Más > Sincronización** conectas tu cuenta de Google con un código (sin Play Services). Necesitas crear una vez un «ID de cliente OAuth» de tipo *Televisores y dispositivos de entrada limitada* en https://console.cloud.google.com (la guía paso a paso está dentro de la app). Usa los mismos ID y secreto en todos tus dispositivos. Los datos viajan en un archivo de tu propio Drive.
 
+## Horario docente y planeación
+
+- **Más > Horario docente:** registras tus clases por día y hora (varios días a la vez), con curso, asignatura y aula. Ves la carga académica semanal, el aviso de la clase en curso y, al tocar una clase, entras directo a **Pasar lista**, **Ver notas** o la **Planeación** de ese grupo. No permite dos clases que se crucen. Al abrir la app durante una clase se selecciona sola el grupo (se puede apagar).
+- **Recordatorios de clase:** en el celular son notificaciones programadas (funcionan con la app cerrada; la primera vez Android pide permiso). En Windows y Linux, y en la web, avisan mientras la app está abierta.
+- **Más > Planeación:** actividades pendientes y por desarrollar por grupo, con fecha, tipo (clase, actividad, evaluación, tarea), descripción y enlace. Se agrupan en atrasadas, hoy, próximas y sin fecha, y se marcan como hechas.
+- **Con Google Drive:** el horario y la planeación viajan con la sincronización (necesitas haberla conectado en Más > Sincronización). Además, en cada actividad puedes **Crear documento en Drive** (un Google Docs con la plantilla de la clase, cuyo enlace queda guardado) y en la lista **Copia en Drive** crea o actualiza un Google Docs con toda la planeación.
+- El horario es por año lectivo; al crear un año nuevo copiando los cursos, también se copia el horario.
+
 ## Años lectivos
 
 En **Más > Años lectivos** (o tocando el año en el encabezado) eliges el año con el que trabajas. Cada año guarda por separado sus cursos, estudiantes, notas, asistencia, nivelaciones y distribución del aula. Al crear un año nuevo puedes copiar los cursos, las categorías con sus porcentajes y, si quieres, los estudiantes (sin notas ni asistencia). Los datos que ya tenías quedan en el año de sus fechas más recientes. Las copias de seguridad y la sincronización con Drive incluyen todos los años.
