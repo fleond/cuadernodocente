@@ -45,6 +45,14 @@ En **Más > Sincronización** conectas tu cuenta de Google con un código (sin P
 - **Vistas:** Lista, Semana (lunes a domingo, con tus clases del horario) y Mes. Toca un día del mes para ver o agregar actividades.
 - **Exportar:** de la semana o del mes que estás viendo, en PDF horizontal, CSV para Excel o copiando la tabla. Respeta el filtro de grupo.
 
+## Notas: misma nota para todos y estudiantes no presentes
+
+- **Misma nota para todos:** en Notas, con una actividad abierta, el botón “Misma nota” pone la misma calificación al grupo. Por defecto solo llena a quienes no tienen nota y omite a los no presentes; puedes cambiarlo y la app avisa cuántas notas reemplazaría.
+- **Estudiantes no presentes:** al crear o editar una actividad aparece la lista del grupo con quienes tienen falta o evasión en la lista de asistencia de esa fecha ya marcados; puedes marcar o quitar a mano. **Mientras no se justifique, la nota de un no presente cuenta como 1,0** (o la que fijes en Ajustes › “Nota por ausencia sin justificar”). Si después se le pone una nota real, cuenta esa.
+- **Justificar o eximir:** en cada estudiante, “Justificar / eximir” permite elegir incapacidad médica, ausencia justificada, ingresó después del registro u otro motivo. La nota de esa actividad deja de contar en el promedio. Si justificas la falta en la lista de asistencia, la exención se aplica sola. Si el estudiante tiene “Fecha de ingreso” (en su ficha), las actividades anteriores quedan eximidas automáticamente. Una exención manual omite incluso una nota ya escrita (la nota no se borra).
+- **Se marca en las listas:** `1,0*` = cuenta la nota por ausencia, `EX` = eximido. También aparece en la planilla, la captura rápida y el informe PDF. “Misma nota” siempre omite a los eximidos.
+- **Si falla el menú de compartir en Android:** la app prueba compartir, luego guarda el archivo en Documentos/CuadernoDocente, y si tampoco puede, muestra el detalle técnico del error.
+
 ## Años lectivos
 
 En **Más > Años lectivos** (o tocando el año en el encabezado) eliges el año con el que trabajas. Cada año guarda por separado sus cursos, estudiantes, notas, asistencia, nivelaciones y distribución del aula. Al crear un año nuevo puedes copiar los cursos, las categorías con sus porcentajes y, si quieres, los estudiantes (sin notas ni asistencia). Los datos que ya tenías quedan en el año de sus fechas más recientes. Las copias de seguridad y la sincronización con Drive incluyen todos los años.
