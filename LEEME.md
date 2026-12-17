@@ -38,6 +38,13 @@ En **Más > Sincronización** conectas tu cuenta de Google con un código (sin P
 - **Con Google Drive:** el horario y la planeación viajan con la sincronización (necesitas haberla conectado en Más > Sincronización). Además, en cada actividad puedes **Crear documento en Drive** (un Google Docs con la plantilla de la clase, cuyo enlace queda guardado) y en la lista **Copia en Drive** crea o actualiza un Google Docs con toda la planeación.
 - El horario es por año lectivo; al crear un año nuevo copiando los cursos, también se copia el horario.
 
+## Planeación: varios grupos, notas y calendario
+
+- **Varios grupos:** al crear una actividad marca todos los grupos que quieras; se crea una actividad por grupo (cada una con su propia fecha, estado de “hecha” y nota). Al editar una, puedes aplicar título, descripción, tipo y enlace a las demás del mismo lote.
+- **¿Será una nota?** Si lo activas, eliges la categoría de cada grupo y la actividad aparece en **Notas** (en el periodo que corresponde a la fecha). Si luego la desmarcas o borras la planeación, la actividad y sus calificaciones se conservan en Notas.
+- **Vistas:** Lista, Semana (lunes a domingo, con tus clases del horario) y Mes. Toca un día del mes para ver o agregar actividades.
+- **Exportar:** de la semana o del mes que estás viendo, en PDF horizontal, CSV para Excel o copiando la tabla. Respeta el filtro de grupo.
+
 ## Años lectivos
 
 En **Más > Años lectivos** (o tocando el año en el encabezado) eliges el año con el que trabajas. Cada año guarda por separado sus cursos, estudiantes, notas, asistencia, nivelaciones y distribución del aula. Al crear un año nuevo puedes copiar los cursos, las categorías con sus porcentajes y, si quieres, los estudiantes (sin notas ni asistencia). Los datos que ya tenías quedan en el año de sus fechas más recientes. Las copias de seguridad y la sincronización con Drive incluyen todos los años.

@@ -99,6 +99,21 @@ table.t th:first-child,table.t td:first-child{text-align:left;position:sticky;le
 .dchk{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1.5px solid var(--bd);border-radius:var(--r5);background:var(--card);font-weight:700;margin:0 6px 8px 0}
 .dchk input{width:20px;height:20px;accent-color:var(--acc)}
 @media (min-width:760px){.hgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;align-items:start}.hgrid .hday{display:block}.hdh{display:block}.hdtabs{display:none}.hb{flex-wrap:wrap;gap:4px}.hbt{min-width:0;width:100%}}
+/* calendario de planeación */
+.pcal-nav{display:flex;align-items:center;gap:8px;margin-bottom:10px}.pcal-nav b{flex:1;text-align:center}
+.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:12px}
+.mh{font-weight:700;text-align:center;font-size:12px}
+.mcell{min-height:58px;border:1px solid var(--line);border-radius:var(--r1);background:var(--card);padding:4px;text-align:left;display:flex;flex-direction:column;gap:2px;font:inherit;color:inherit;cursor:pointer;overflow:hidden}
+.mcell.out{opacity:.45}.mcell.td{border-color:var(--acc);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.mcell .n{font-weight:800;font-size:13px}.mcell .dots{display:flex;flex-wrap:wrap;gap:3px}
+.mcell .dot{width:8px;height:8px;border-radius:50%;background:var(--acc);display:inline-block}.mcell .dot.d{opacity:.35}
+.mcell .t{display:none;font-size:11px;line-height:1.25;border-radius:4px;padding:1px 4px;background:var(--accl);color:var(--pT);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wk{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:12px}
+.wkd{border:1px solid var(--line);border-radius:var(--r2);background:var(--card);padding:8px;min-width:0}.wkd.td{border-color:var(--acc)}
+.wkh{font-weight:800;margin-bottom:6px}
+.wkc{display:block;width:100%;text-align:left;background:var(--accl);color:var(--pT);border:0;border-radius:var(--r1);padding:4px 8px;margin-bottom:4px;font:inherit;font-size:12px;font-weight:600;min-height:32px;cursor:pointer}
+@media (min-width:760px){.mcell{min-height:100px}.mcell .t{display:block}.mcell .dots{display:none}}
+@media (min-width:1000px){.wk{grid-template-columns:repeat(7,minmax(0,1fr));align-items:start}}
 /* pantallas anchas: tableta y computador */
 @media (min-width:760px){
 #app{max-width:none;display:grid;grid-template-columns:104px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
@@ -156,7 +171,7 @@ document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.targ
  else if(g==='enter')gateTry();else if(g==='back'){G.sel=null;G.err='';gateShow()}});
 document.addEventListener('keydown',e=>{if(GATE&&e.key==='Enter'&&e.target&&e.target.id==='gpin'){e.preventDefault();gateTry()}});
 const KEY='cuaderno_docente_v1'+PSUF,SNAPKEY='cuaderno_docente_snaps_v1'+PSUF;
-let S,U={rl:{rot:0,spin:false,win:null,only:true,skip:true,done:[],ids:null,target:'act',cat:null,saved:null},pdf:{notas:1,asis:1,uni:1,all:0},view:'home',cid:null,period:4,catId:null,actId:null,date:today(),etab:'est',q:'',bmode:false,hd:null,pf:'',ps:'pend',hdis:{},bset:{},showOff:false,sel:null,dmode:'salon',labId:null,itype:'inasistencia',modal:null,ntab:'cat',atab:'dia',amode:'res',itab:'inf',etype:'ret',recStu:null,recNew:'',recRule:'cap',recType:'Recuperación',recObs:''};
+let S,U={rl:{rot:0,spin:false,win:null,only:true,skip:true,done:[],ids:null,target:'act',cat:null,saved:null},pdf:{notas:1,asis:1,uni:1,all:0},view:'home',cid:null,period:4,catId:null,actId:null,date:today(),etab:'est',q:'',bmode:false,hd:null,pf:'',ps:'pend',pv:'lista',pd:null,pday:null,hdis:{},bset:{},showOff:false,sel:null,dmode:'salon',labId:null,itype:'inasistencia',modal:null,ntab:'cat',atab:'dia',amode:'res',itab:'inf',etype:'ret',recStu:null,recNew:'',recRule:'cap',recType:'Recuperación',recObs:''};
 let mem=false,cb=null;
 
 /* ---------- datos ---------- */
@@ -459,7 +474,7 @@ function pdfEnc(t){let o='';for(const ch of String(t==null?'':t)){let c=ch.charC
 function pdfW(t,sz,b){let w=0;const T=b?HB:HW;for(const ch of String(t)){let c=ch.charCodeAt(0);if(c>=32&&c<=126){w+=T[c-32]}else{const n=ch.normalize('NFD')[0];const nc=n?n.charCodeAt(0):0;w+=(nc>=32&&nc<=126)?T[nc-32]:(SPW[ch]||556)}}return w*sz/1000}
 function pdfFit(t,w,sz,b){t=String(t);if(pdfW(t,sz,b)<=w)return t;while(t.length>1&&pdfW(t+'…',sz,b)>w)t=t.slice(0,-1);return t+'…'}
 function pdfWrap(t,w,sz,b){const out=[];String(t).split(/\r?\n/).forEach(par=>{let line='';par.split(/\s+/).forEach(wd=>{if(!wd)return;const tr=line?line+' '+wd:wd;if(pdfW(tr,sz,b)<=w||!line)line=tr;else{out.push(line);line=wd}});out.push(line)});return out}
-function PdfDoc(){const W=595.28,H=841.89,pages=[];let ops=null;
+function PdfDoc(land){const W=land?841.89:595.28,H=land?595.28:841.89,pages=[];let ops=null;
  const col=h=>{h=h.replace('#','');return[0,2,4].map(i=>(parseInt(h.slice(i,i+2),16)/255).toFixed(3)).join(' ')};
  const E=t=>pdfEnc(t).replace(/[\\()]/g,'\\$&');
  const api={W:W,H:H,
@@ -835,27 +850,100 @@ const okUrl=u=>/^https?:\/\//i.test(String(u||'').trim());
 const byDate=(a,b)=>((a.date||'9999')<(b.date||'9999')?-1:(a.date||'9999')>(b.date||'9999')?1:(a.created||0)-(b.created||0));
 function planList(){return S.plan.filter(q=>!U.pf||q.cid===U.pf)}
 function planCard(q){const late=!q.done&&q.date&&q.date<today();
- return'<div class="card" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-bottom:8px'+(q.done?';opacity:.65':'')+'"><button class="pchk'+(q.done?' on':'')+'" data-act="ptog" data-id="'+q.id+'" role="checkbox" aria-checked="'+(q.done?'true':'false')+'" aria-label="Marcar como '+(q.done?'pendiente':'hecha')+'">'+(q.done?'✓':'')+'</button><button style="flex:1;text-align:left;background:none;border:0;padding:0;min-height:44px;color:inherit;font:inherit;cursor:pointer" data-act="pedit" data-id="'+q.id+'"><b'+(q.done?' style="text-decoration:line-through"':'')+'>'+esc(q.title)+'</b><div class="mut">'+esc(cname(q.cid))+' · '+esc(PK[q.kind]||'Actividad')+(q.date?' · <span style="'+(late?'color:var(--red);font-weight:700':'')+'">'+fdate(q.date)+(late?' (atrasada)':'')+'</span>':' · sin fecha')+'</div>'+(q.desc?'<div class="mut" style="margin-top:2px">'+esc(q.desc.length>110?q.desc.slice(0,110)+'…':q.desc)+'</div>':'')+'</button>'+(okUrl(q.link)?'<a class="btn sec sm" style="align-self:center" href="'+esc(q.link)+'" target="_blank" rel="noopener">'+(q.doc?'Drive':'Enlace')+'</a>':'')+'</div>'}
+ return'<div class="card" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-bottom:8px'+(q.done?';opacity:.65':'')+'"><button class="pchk'+(q.done?' on':'')+'" data-act="ptog" data-id="'+q.id+'" role="checkbox" aria-checked="'+(q.done?'true':'false')+'" aria-label="Marcar como '+(q.done?'pendiente':'hecha')+'">'+(q.done?'✓':'')+'</button><button style="flex:1;text-align:left;background:none;border:0;padding:0;min-height:44px;color:inherit;font:inherit;cursor:pointer" data-act="pedit" data-id="'+q.id+'"><b'+(q.done?' style="text-decoration:line-through"':'')+'>'+esc(q.title)+'</b><div class="mut">'+esc(cname(q.cid))+' · '+esc(PK[q.kind]||'Actividad')+(planNota(q)?' · Nota ('+esc(planNota(q))+')':'')+(q.date?' · <span style="'+(late?'color:var(--red);font-weight:700':'')+'">'+fdate(q.date)+(late?' (atrasada)':'')+'</span>':' · sin fecha')+'</div>'+(q.desc?'<div class="mut" style="margin-top:2px">'+esc(q.desc.length>110?q.desc.slice(0,110)+'…':q.desc)+'</div>':'')+'</button>'+(okUrl(q.link)?'<a class="btn sec sm" style="align-self:center" href="'+esc(q.link)+'" target="_blank" rel="noopener">'+(q.doc?'Drive':'Enlace')+'</a>':'')+'</div>'}
+/* calendario y exportación de la planeación */
+const pad2=n=>String(n).padStart(2,'0');
+const toIso=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const fromIso=t=>{const a=String(t).split('-');return new Date(+a[0],+a[1]-1,+a[2])};
+const addD=(t,n)=>{const d=fromIso(t);d.setDate(d.getDate()+n);return toIso(d)};
+const wkStart=t=>{const d=fromIso(t);d.setDate(d.getDate()-((d.getDay()+6)%7));return toIso(d)};
+const MESL=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const DS=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+const pAnchor=()=>U.pd||today();
+const planOn=d=>planList().filter(q=>q.date===d);
+function planNota(q){const a=q.act&&S.activities.find(x=>x.id===q.act);if(!a)return'';return((cats(q.cid).find(k=>k.id===a.catId))||{}).name||'Sin categoría'}
+function wkLabel(st,al){const a=fromIso(st),b=fromIso(addD(st,6));return a.getMonth()===b.getMonth()?a.getDate()+(al?' al ':' – ')+b.getDate()+' de '+MESL[b.getMonth()]+' '+b.getFullYear():a.getDate()+' '+MES[a.getMonth()]+(al?' al ':' – ')+b.getDate()+' '+MES[b.getMonth()]+' '+b.getFullYear()}
+function planNav(label){return'<div class="pcal-nav"><button class="btn sec sm" data-act="pnav" data-d="-1" aria-label="Anterior">‹</button><b>'+label+'</b><button class="btn sec sm" data-act="pnav" data-d="1" aria-label="Siguiente">›</button><button class="btn sec sm" data-act="ptoday">Hoy</button></div>'}
+function planMini(q){const n=planNota(q);return'<div style="display:flex;gap:6px;align-items:flex-start;margin:4px 0'+(q.done?';opacity:.6':'')+'"><button class="pchk'+(q.done?' on':'')+'" data-act="ptog" data-id="'+q.id+'" role="checkbox" aria-checked="'+(q.done?'true':'false')+'" aria-label="Marcar como '+(q.done?'pendiente':'hecha')+'">'+(q.done?'✓':'')+'</button><button style="flex:1;text-align:left;background:none;border:0;padding:0;min-height:44px;color:inherit;font:inherit;font-size:13px;cursor:pointer" data-act="pedit" data-id="'+q.id+'"><b'+(q.done?' style="text-decoration:line-through"':'')+'>'+esc(q.title)+'</b><div class="mut" style="font-size:12px">'+esc(cname(q.cid))+(n?' · Nota':'')+'</div></button></div>'}
+function planWeek(){const st=wkStart(pAnchor()),td=today();let h=planNav(wkLabel(st))+'<div class="wk">';
+ for(let i=0;i<7;i++){const d=addD(st,i),dt=fromIso(d),L=planOn(d),B=dayBlocks(dt.getDay()).filter(b=>!U.pf||b.cid===U.pf);
+  h+='<div class="wkd'+(d===td?' td':'')+'"><div class="wkh">'+DS[i]+' '+dt.getDate()+(d===td?' · hoy':'')+'</div>'+B.map(b=>'<button class="wkc" data-act="hblk" data-id="'+b.id+'">'+esc(b.s)+' · '+esc(cname(b.cid))+'</button>').join('')+L.map(planMini).join('')+'<button class="btn sec sm blk" style="margin-top:6px" data-act="pnewd" data-d="'+d+'">+ Actividad</button></div>'}
+ return h+'</div>'}
+function planMonth(){const a=fromIso(pAnchor()),y=a.getFullYear(),m=a.getMonth(),td=today();const first=new Date(y,m,1),st=wkStart(toIso(first));const weeks=Math.ceil((new Date(y,m+1,0).getDate()+((first.getDay()+6)%7))/7);
+ let h=planNav(MESL[m]+' '+y)+'<div class="mgrid">'+DS.map(x=>'<div class="mh">'+x+'</div>').join('');
+ for(let i=0;i<weeks*7;i++){const d=addD(st,i),dt=fromIso(d),L=planOn(d),out=dt.getMonth()!==m;
+  h+='<button class="mcell'+(out?' out':'')+(d===td?' td':'')+'" data-act="pday" data-d="'+d+'" aria-label="'+dt.getDate()+' de '+MESL[dt.getMonth()]+', '+L.length+' actividad'+(L.length===1?'':'es')+'"><span class="n">'+dt.getDate()+'</span><span class="dots">'+L.slice(0,6).map(q=>'<i class="dot'+(q.done?' d':'')+'"></i>').join('')+'</span>'+L.slice(0,3).map(q=>'<span class="t" title="'+esc(q.title)+'">'+(q.done?'✓ ':'')+esc(q.title)+'</span>').join('')+(L.length>3?'<span class="t">+'+(L.length-3)+' más</span>':'')+'</button>'}
+ return h+'</div>'}
+function dayModal(d){U.pday=d;const dt=fromIso(d),L=planOn(d),B=dayBlocks(dt.getDay()).filter(b=>!U.pf||b.cid===U.pf);
+ U.modal='<div data-dm="1"></div><h2>'+DLAR[dt.getDay()]+' '+dt.getDate()+' de '+MESL[dt.getMonth()]+'</h2>'+(B.length?'<div class="h">Clases</div>'+B.map(b=>'<button class="wkc" style="margin-bottom:6px" data-act="hblk" data-id="'+b.id+'">'+esc(b.s)+'–'+esc(b.e)+' · '+esc(cname(b.cid))+' · '+esc(bsubj(b))+'</button>').join(''):'')+'<div class="h">Actividades</div>'+(L.length?L.map(planCard).join(''):'<div class="card mut">No hay actividades este día.</div>')+'<button class="btn blk" data-act="pnewd" data-d="'+d+'">+ Agregar actividad</button><button class="btn sec blk" style="margin-top:8px" data-act="closem">Cerrar</button>';render()}
+function planRange(kind){const a=pAnchor();if(kind==='sem'){const st=wkStart(a);return{from:st,to:addD(st,6),title:'Planeación semanal · '+wkLabel(st,true),file:'Planeacion-semana-'+st}}
+ const d=fromIso(a),y=d.getFullYear(),m=d.getMonth();return{from:toIso(new Date(y,m,1)),to:toIso(new Date(y,m+1,0)),title:'Planeación mensual · '+MESL[m]+' '+y,file:'Planeacion-'+y+'-'+pad2(m+1)}}
+const PHEAD=['Fecha','Grupo','Tipo','Actividad','Detalle','Nota','Estado'];
+function planRows(r){return planList().filter(q=>q.date&&q.date>=r.from&&q.date<=r.to).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(cname(a.cid)<cname(b.cid)?-1:1)).map(q=>{const nt=planNota(q),dt=fromIso(q.date);return[DS[(dt.getDay()+6)%7]+' '+dt.getDate()+' '+MES[dt.getMonth()],cname(q.cid),PK[q.kind]||'',q.title,q.desc||'',q.act&&S.activities.find(x=>x.id===q.act)?'Sí · '+nt:'No',q.done?'Hecha':'Pendiente']})}
+function planPdf(r){const rows=planRows(r),d=PdfDoc(true),W=d.W,H=d.H,M=40,GR='#0B6B55';const CW=[74,62,62,170,205,95,55],X=[];let x=M;CW.forEach(w=>{X.push(x);x+=w});const LH=11;let y=0,first=true,zi=0;
+ const nH=rows.filter(z=>z[6]==='Hecha').length,nN=rows.filter(z=>z[5]!=='No').length;
+ const thead=()=>{d.rect(M,y,W-2*M,18,{f:'#E3F1EC'});PHEAD.forEach((t,i)=>d.txt(X[i]+4,y+12,t,8.5,{b:1,c:GR}));y+=18};
+ const newPage=()=>{d.add();if(first){first=false;d.rect(0,0,W,70,{f:GR});d.txt(M,32,r.title,16,{b:1,c:'#FFFFFF'});d.txt(M,50,[S.settings.institucion,S.settings.docente?'Docente: '+S.settings.docente:'',U.pf?'Grupo: '+cname(U.pf):'Todos los grupos'].filter(Boolean).join(' · '),9.5,{c:'#E3F1EC'});d.txt(W-M,50,'Emitido el '+dmy(today()),9,{c:'#E3F1EC',al:'r'});
+   d.txt(M,90,rows.length+' actividad'+(rows.length===1?'':'es')+' · '+nH+' hecha'+(nH===1?'':'s')+' · '+(rows.length-nH)+' pendiente'+(rows.length-nH===1?'':'s')+' · '+nN+' con nota',9.5,{c:'#444444'});y=102}
+  else{d.txt(M,30,r.title,9,{c:'#666666'});y=44}thead()};
+ newPage();
+ rows.forEach(rw=>{const cells=rw.map((t,i)=>pdfWrap(t,CW[i]-8,8.5,i===3));const n=Math.max(1,...cells.map(c=>c.length));const h=n*LH+8;if(y+h>H-56)newPage();
+  if(zi++%2)d.rect(M,y,W-2*M,h,{f:'#F6F8F7'});
+  cells.forEach((c,i)=>c.forEach((ln,j)=>d.txt(X[i]+4,y+11+j*LH,ln,8.5,{b:i===3,c:(i===6&&rw[6]==='Pendiente')?'#A12A2A':'#17302A'})));d.ln(M,y+h,W-M,y+h,'#E1E6E3',.4);y+=h});
+ if(!rows.length)d.txt(M,y+22,'No hay actividades programadas en este periodo.',10,{c:'#666666'});
+ return d.finish((S.settings.institucion||'Cuaderno del docente')+' · '+r.title)}
+async function shareData(bytes,name,mime,title,save){
+ if(nat()){try{const C=window.Capacitor;const FS=C.registerPlugin('Filesystem'),SH=C.registerPlugin('Share');const r=await FS.writeFile({path:name,data:b64(bytes),directory:'CACHE'});await SH.share({title:title,url:r.uri,dialogTitle:'Enviar o guardar…'});toast('Listo');return}catch(e){if(/cancel/i.test(String(e&&(e.message||e))))return;toast('No se pudo abrir el menú de compartir');return}}
+ const blob=new Blob([bytes],{type:mime});
+ if(!save){try{const f=new File([blob],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:title});return}}catch(e){if(e&&e.name==='AbortError')return}}
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Descargando '+name)}catch(e){toast('Tu navegador no permite descargar archivos')}}
+function planExpModal(){const row=(k)=>{const r=planRange(k);return'<div class="card"><b>'+(k==='sem'?'Semana: ':'Mes: ')+esc(r.title.split(' · ')[1])+'</b><div class="mut">'+planRows(r).length+' actividad'+(planRows(r).length===1?'':'es')+'</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" style="flex:1" data-act="pexp" data-p="'+k+'" data-f="pdf">PDF</button><button class="btn sec sm" style="flex:1" data-act="pexp" data-p="'+k+'" data-f="csv">Excel (CSV)</button><button class="btn sec sm" style="flex:1" data-act="pexp" data-p="'+k+'" data-f="copy">Copiar tabla</button></div></div>'};
+ U.modal='<h2>Exportar planeación</h2><div class="mut" style="margin-bottom:10px">'+(U.pf?'Grupo: '+esc(cname(U.pf)):'Todos los grupos')+'. El periodo es el que estás viendo en el calendario.</div>'+row('sem')+row('mes')+'<button class="btn sec blk" style="margin-top:4px" data-act="closem">Cerrar</button>';render()}
 function vPlan(){
  if(!S.courses.length)return noCourse();
- const all=planList();const pend=all.filter(q=>!q.done),hec=all.filter(q=>q.done),td=today();
  let h='<div class="chips"><button class="chip'+(!U.pf?' on':'')+'" data-act="pfil" data-id="">Todos</button>'+S.courses.map(c=>'<button class="chip'+(U.pf===c.id?' on':'')+'" data-act="pfil" data-id="'+c.id+'">'+esc(c.name)+'</button>').join('')+'</div>';
+ h+='<div class="seg" style="margin-bottom:10px">'+[['lista','Lista'],['sem','Semana'],['mes','Mes']].map(x=>'<button class="'+(U.pv===x[0]?'p':'')+'" data-act="pview" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+ h+='<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap"><button class="btn" style="flex:2 1 150px" data-act="pnew">+ Nueva actividad</button><button class="btn sec" style="flex:1 1 90px" data-act="pexport">Exportar</button><button class="btn sec" style="flex:1 1 90px" data-act="pcopy">Copia en Drive</button></div>';
+ if(U.pv==='sem')return h+planWeek();if(U.pv==='mes')return h+planMonth();
+ const all=planList(),pend=all.filter(q=>!q.done),hec=all.filter(q=>q.done),td=today();
  h+='<div class="seg" style="margin-bottom:10px">'+[['pend','Pendientes ('+pend.length+')'],['done','Hechas ('+hec.length+')'],['all','Todas']].map(x=>'<button class="'+(U.ps===x[0]?'p':'')+'" data-act="pst" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
- h+='<div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn" style="flex:1" data-act="pnew">+ Nueva actividad</button><button class="btn sec" style="flex:1" data-act="pcopy">Copia en Drive</button></div>';
  const sec=(t,L)=>L.length?'<div class="h">'+t+' ('+L.length+')</div>'+L.map(planCard).join(''):'';
  const showP=U.ps!=='done',showH=U.ps!=='pend';
  if(showP){const P=pend.slice().sort(byDate);h+=sec('Atrasadas',P.filter(q=>q.date&&q.date<td))+sec('Hoy',P.filter(q=>q.date===td))+sec('Próximas',P.filter(q=>q.date&&q.date>td))+sec('Sin fecha',P.filter(q=>!q.date))}
  if(showH)h+=sec('Hechas',hec.slice().sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)));
  if(!(showP?pend.length:0)&&!(showH?hec.length:0))h+='<div class="card mut">No hay actividades aquí. Agrega lo que vas a desarrollar o lo que tienes pendiente con “+ Nueva actividad”.</div>';
  return h+'<div class="mut" style="margin-top:12px">La planeación se guarda con tus datos y viaja con la sincronización a Google Drive. “Copia en Drive” crea además un documento de Google Docs que puedes abrir y compartir.</div>'}
-function planForm(id,pre){const q=id?S.plan.find(x=>x.id===id):Object.assign({cid:U.pf||'',date:today(),kind:'actividad',title:'',desc:'',link:''},pre||{});if(!q)return;
- U.modal='<h2>'+(id?'Editar actividad':'Nueva actividad')+'</h2><form data-form="plan" data-id="'+(id||'')+'"><label class="f">Qué vas a hacer<input class="in" name="title" required value="'+esc(q.title)+'" placeholder="Ej.: Laboratorio de densidad"></label><label class="f">Grupo<select class="in" name="cid"><option value="">General (todos los grupos)</option>'+S.courses.map(c=>'<option value="'+c.id+'"'+(c.id===q.cid?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label><div class="grid2"><label class="f">Fecha prevista<input class="in" type="date" name="date" value="'+esc(q.date||'')+'"></label><label class="f">Tipo<select class="in" name="kind">'+Object.keys(PK).map(k=>'<option value="'+k+'"'+(q.kind===k?' selected':'')+'>'+PK[k]+'</option>').join('')+'</select></label></div><label class="f">Descripción, objetivos o recursos<textarea class="in" name="desc" style="min-height:90px">'+esc(q.desc||'')+'</textarea></label><label class="f">Enlace (Drive, presentación, video…)<input class="in" type="url" name="link" value="'+esc(q.link||'')+'" placeholder="https://"></label>'+
-  (id?'<div style="display:flex;gap:8px;margin-bottom:10px">'+(okUrl(q.link)?'<a class="btn sec sm" style="flex:1" href="'+esc(q.link)+'" target="_blank" rel="noopener">Abrir enlace</a>':'')+'<button type="button" class="btn sec sm" style="flex:1" data-act="pdrive">'+(q.doc?'Actualizar documento en Drive':'Crear documento en Drive')+'</button></div>':'')+
-  '<div style="display:flex;gap:10px"><button type="button" class="btn sec" style="flex:1" data-act="closem">Cancelar</button><button class="btn" style="flex:1">Guardar</button></div>'+(id?'<button type="button" class="btn sec blk red" style="margin-top:10px" data-act="pdel" data-id="'+id+'">Eliminar</button>':'')+'</form>';render()}
-function planSaveForm(f){const d=Object.fromEntries(new FormData(f)),id=f.dataset.id;const title=(d.title||'').trim();if(!title){toast('Escribe qué vas a hacer');return null}
- const o={title:title,cid:d.cid||'',date:d.date||'',kind:d.kind||'actividad',desc:(d.desc||'').trim(),link:(d.link||'').trim()};let q;
- if(id){q=S.plan.find(x=>x.id===id);Object.assign(q,o)}else{q=Object.assign({id:uid(),done:false,created:Date.now()},o);S.plan.push(q)}
- save();return q}
+function pfSync(){const f=document.querySelector('form[data-form=plan]');if(!f)return;const g=f.querySelector('[name=graded]'),on=!!(g&&g.checked);const sel=[...f.querySelectorAll('[name=cids]')].filter(i=>i.type==='hidden'||i.checked).map(i=>i.value);
+ f.querySelectorAll('.pcat').forEach(r=>{r.style.display=(on&&sel.includes(r.dataset.cid))?'':'none'});const h=f.querySelector('#pgh');if(h)h.style.display=on?'':'none'}
+function planForm(id,pre){pre=pre||{};const ex=id?S.plan.find(x=>x.id===id):null;if(id&&!ex)return;
+ const q=ex||Object.assign({cid:'',date:today(),kind:'actividad',title:'',desc:'',link:''},pre);
+ const act=ex&&ex.act?S.activities.find(a=>a.id===ex.act):null;
+ const sel=ex?[ex.cid||'']:(pre.cid!==undefined?[pre.cid]:[U.pf||U.cid||'']);
+ const catOpt=(cid,cur)=>cats(cid).map(k=>'<option value="'+k.id+'"'+(k.id===cur?' selected':'')+'>'+esc(k.name)+' ('+k.pct+' %)</option>').join('');
+ const grp=ex?'<div class="mut" style="margin-bottom:2px">Grupo</div><div style="font-weight:800;margin-bottom:10px">'+esc(cname(ex.cid))+'</div><input type="hidden" name="cids" value="'+esc(ex.cid||'')+'">':'<div class="mut" style="margin-bottom:4px">Grupos (marca uno o varios; se crea una actividad por grupo)</div><div>'+S.courses.map(c=>'<label class="dchk"><input type="checkbox" name="cids" value="'+c.id+'" data-c="pfx"'+(sel.includes(c.id)?' checked':'')+'>'+esc(c.name)+'</label>').join('')+'<label class="dchk"><input type="checkbox" name="cids" value="" data-c="pfx"'+(sel.includes('')&&!S.courses.some(c=>sel.includes(c.id))?' checked':'')+'>General</label></div>';
+ const catRows=S.courses.filter(c=>!ex||c.id===ex.cid).map(c=>'<label class="f pcat" data-cid="'+c.id+'" style="display:none">'+(cats(c.id).length?'Categoría en '+esc(c.name)+'<select class="in" name="cat_'+c.id+'">'+catOpt(c.id,act&&ex.cid===c.id?act.catId:'')+'</select>':'<span style="color:var(--red);font-weight:600">'+esc(c.name)+' no tiene categorías. Créalas primero en Notas.</span>')+'</label>').join('');
+ const sibs=ex&&ex.bid?S.plan.filter(x=>x.bid===ex.bid&&x.id!==ex.id).length:0;
+ U.modal='<h2>'+(id?'Editar actividad':'Nueva actividad')+'</h2><form data-form="plan" data-id="'+(id||'')+'"><label class="f">Qué vas a hacer<input class="in" name="title" required value="'+esc(q.title)+'" placeholder="Ej.: Laboratorio de densidad"></label>'+grp+'<div class="grid2"><label class="f">Fecha prevista<input class="in" type="date" name="date" value="'+esc(q.date||'')+'"></label><label class="f">Tipo<select class="in" name="kind">'+Object.keys(PK).map(k=>'<option value="'+k+'"'+(q.kind===k?' selected':'')+'>'+PK[k]+'</option>').join('')+'</select></label></div>'+
+  '<label class="dchk" style="display:flex;margin-top:4px"><input type="checkbox" name="graded" data-c="pfx"'+(act?' checked':'')+'>¿Esta actividad será una nota? (se califica)</label><div id="pgh" style="display:none"><div class="mut" style="margin-bottom:6px">Se crea la actividad en Notas de cada grupo, en el periodo que corresponde a la fecha, y queda vinculada a esta planeación.</div>'+catRows+'</div>'+
+  '<label class="f">Descripción, objetivos o recursos<textarea class="in" name="desc" style="min-height:90px">'+esc(q.desc||'')+'</textarea></label><label class="f">Enlace (Drive, presentación, video…)<input class="in" type="url" name="link" value="'+esc(q.link||'')+'" placeholder="https://"></label>'+
+  (sibs?'<label class="dchk" style="display:flex"><input type="checkbox" name="sib">Aplicar título, descripción, tipo y enlace a las otras '+sibs+' actividad'+(sibs===1?'':'es')+' creada'+(sibs===1?'':'s')+' junto con esta</label>':'')+
+  (id?'<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">'+(okUrl(q.link)?'<a class="btn sec sm" style="flex:1" href="'+esc(q.link)+'" target="_blank" rel="noopener">Abrir enlace</a>':'')+(act?'<button type="button" class="btn sec sm" style="flex:1" data-act="pnota" data-id="'+id+'">Ver en Notas</button>':'')+'<button type="button" class="btn sec sm" style="flex:1" data-act="pdrive">'+(q.doc?'Actualizar documento en Drive':'Crear documento en Drive')+'</button></div>':'')+
+  '<div style="display:flex;gap:10px"><button type="button" class="btn sec" style="flex:1" data-act="closem">Cancelar</button><button class="btn" style="flex:1">Guardar</button></div>'+(id?'<button type="button" class="btn sec blk red" style="margin-top:10px" data-act="pdel" data-id="'+id+'">Eliminar</button>':'')+'</form>';render();pfSync()}
+function mkAct(q,cid,cat,title,date){const dd=date||today();const a={id:uid(),courseId:cid,catId:cat,period:periodOf(dd),name:title,date:dd};S.activities.push(a);q.act=a.id;q.graded=true;q.cat=cat;return a}
+function planSaveForm(f){const fd=new FormData(f),d=Object.fromEntries(fd),id=f.dataset.id;const title=(d.title||'').trim();if(!title){toast('Escribe qué vas a hacer');return null}
+ const cids=fd.getAll('cids');if(!cids.length){toast('Elige al menos un grupo, o General');return null}
+ const graded=!!d.graded;const gcs=cids.filter(c=>c);
+ if(graded){if(!gcs.length){toast('Una actividad general no puede ser nota: elige un grupo');return null}
+  for(const c of gcs){if(!cats(c).length){toast(cname(c)+' no tiene categorías. Créalas en Notas antes de calificar');return null}}}
+ const base={title:title,date:d.date||'',kind:d.kind||'actividad',desc:(d.desc||'').trim(),link:(d.link||'').trim()};const out=[];
+ if(id){const q=S.plan.find(x=>x.id===id);Object.assign(q,base);
+  if(graded&&q.cid){const cat=d['cat_'+q.cid]||cats(q.cid)[0].id;const a=q.act&&S.activities.find(x=>x.id===q.act);
+   if(a){a.name=title;a.catId=cat;if(base.date&&a.date!==base.date){a.date=base.date;a.period=periodOf(base.date)}q.graded=true;q.cat=cat}else mkAct(q,q.cid,cat,title,base.date)}
+  else if(!graded&&q.act){delete q.act;q.graded=false;delete q.cat;toast('La actividad se desvinculó; sigue en Notas con sus calificaciones')}
+  if(d.sib&&q.bid)S.plan.filter(x=>x.bid===q.bid&&x.id!==q.id).forEach(x=>{Object.assign(x,{title:title,desc:base.desc,kind:base.kind,link:base.link});const a=x.act&&S.activities.find(y=>y.id===x.act);if(a)a.name=title});
+  out.push(q)}
+ else{const bid=cids.length>1?uid():'';cids.forEach(c=>{const q=Object.assign({id:uid(),cid:c,done:false,created:Date.now()},base);if(bid)q.bid=bid;if(graded&&c)mkAct(q,c,d['cat_'+c]||cats(c)[0].id,title,base.date);S.plan.push(q);out.push(q)})}
+ save();return out}
 function planDocHtml(q){const e=esc;return'<html><head><meta charset="utf-8"><title>'+e(q.title)+'</title></head><body><h1>Planeación: '+e(q.title)+'</h1><table border="1" cellpadding="6" style="border-collapse:collapse"><tr><td><b>Docente</b></td><td>'+e(S.settings.docente||'')+'</td></tr><tr><td><b>Institución</b></td><td>'+e(S.settings.institucion||'')+'</td></tr><tr><td><b>Grupo</b></td><td>'+e(cname(q.cid))+'</td></tr><tr><td><b>Asignatura</b></td><td>'+e(((S.courses.find(c=>c.id===q.cid)||{}).subject)||S.settings.asignatura||'')+'</td></tr><tr><td><b>Fecha</b></td><td>'+e(q.date||'Por definir')+'</td></tr><tr><td><b>Tipo</b></td><td>'+e(PK[q.kind]||'Actividad')+'</td></tr></table><h2>Descripción</h2><p>'+e(q.desc||'').replace(/\n/g,'<br>')+'</p><h2>Objetivo de aprendizaje</h2><p>&nbsp;</p><h2>Desarrollo de la clase</h2><p>&nbsp;</p><h2>Recursos</h2><p>&nbsp;</p><h2>Evaluación</h2><p>&nbsp;</p></body></html>'}
 function planAllHtml(L,title){const e=esc,g={};L.forEach(q=>{(g[q.cid||'']=g[q.cid||'']||[]).push(q)});
  let h='<html><head><meta charset="utf-8"><title>'+e(title)+'</title></head><body><h1>'+e(title)+'</h1><p>'+e([S.settings.docente,S.settings.institucion].filter(Boolean).join(' · '))+' · Año '+e(S.year)+' · Generado el '+today()+'</p>';
@@ -998,11 +1086,19 @@ const A={
  hplan:t=>{const b=S.sched.find(x=>x.id===t.dataset.id);if(!b)return;planForm(null,{cid:b.cid,date:today()})},
  hdel:t=>askConfirm('¿Quitar esta clase del horario?',()=>{S.sched=S.sched.filter(x=>x.id!==t.dataset.id);U.modal=null;save();render()}),
  hdis:t=>{U.hdis=U.hdis||{};U.hdis[today()+t.dataset.id]=1;render()},
+ pview:t=>{U.pv=t.dataset.v;render()},ptoday:()=>{U.pd=null;render()},pnewd:t=>planForm(null,{date:t.dataset.d,cid:U.pf||U.cid||''}),pexport:()=>planExpModal(),
+ pnav:t=>{const n=+t.dataset.d,a=pAnchor();if(U.pv==='mes'){const d=fromIso(a);U.pd=toIso(new Date(d.getFullYear(),d.getMonth()+n,1))}else U.pd=addD(a,7*n);render()},
+ pday:t=>dayModal(t.dataset.d),
+ pnota:t=>{const q=S.plan.find(x=>x.id===t.dataset.id),a=q&&q.act&&S.activities.find(x=>x.id===q.act);if(!a)return;U.cid=q.cid;U.catId=a.catId;U.actId=a.id;U.period=a.period;U.modal=null;go('notas')},
+ pexp:async t=>{const r=planRange(t.dataset.p),f=t.dataset.f,rows=planRows(r);
+  if(f==='pdf'){let u;try{u=planPdf(r)}catch(e){toast('No se pudo generar el PDF: '+e.message);return}await shareData(u,r.file+'.pdf','application/pdf',r.title)}
+  else if(f==='csv'){const qq=v=>'"'+String(v).replace(/"/g,'""').replace(/\r?\n/g,' ')+'"';const txt='\ufeff'+[PHEAD].concat(rows).map(x=>x.map(qq).join(';')).join('\r\n');const u8=Uint8Array.from(unescape(encodeURIComponent(txt)),c=>c.charCodeAt(0));await shareData(u8,r.file+'.csv','text/csv',r.title)}
+  else await copyText([PHEAD].concat(rows).map(x=>x.map(v=>String(v).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n'),'Tabla copiada: pégala en Excel, Sheets o Word')},
  pnew:()=>planForm(null),pedit:t=>planForm(t.dataset.id),pfil:t=>{U.pf=t.dataset.id||'';render()},pst:t=>{U.ps=t.dataset.v;render()},
- ptog:t=>{const q=S.plan.find(x=>x.id===t.dataset.id);if(!q)return;q.done=!q.done;q.doneAt=q.done?Date.now():0;save();render()},
+ ptog:t=>{const q=S.plan.find(x=>x.id===t.dataset.id);if(!q)return;q.done=!q.done;q.doneAt=q.done?Date.now():0;save();if(U.modal&&/data-dm="1"/.test(U.modal)&&U.pday)dayModal(U.pday);else render()},
  pdel:t=>askConfirm('¿Eliminar esta actividad de la planeación?',()=>{S.plan=S.plan.filter(x=>x.id!==t.dataset.id);U.modal=null;save();render()}),
  pdrive:async()=>{const f=$('form[data-form=plan]');if(!f)return;if(!syncOn()){toast('Primero conecta tu Google Drive en Más › Sincronización');return}
-  const q=planSaveForm(f);if(!q)return;toast('Creando documento en tu Drive…');
+  const LL=planSaveForm(f);if(!LL)return;const q=LL[0];toast('Creando documento en tu Drive…');
   try{const tk=await accessToken();const r=await driveDoc(tk,'Planeación · '+cname(q.cid)+' · '+q.title,planDocHtml(q),q.doc);q.doc=r.id;q.link=r.webViewLink||('https://docs.google.com/document/d/'+r.id+'/edit');save();toast('Documento listo en tu Drive');planForm(q.id)}catch(e){toast('No se pudo crear el documento: '+(e&&e.message||e))}},
  pcopy:async()=>{if(!syncOn()){toast('Primero conecta tu Google Drive en Más › Sincronización');return}
   const L=planList();if(!L.length){toast('Aún no hay actividades para copiar');return}
@@ -1079,7 +1175,8 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return
  if(t.id==='qgv'){e.preventDefault();const b=document.querySelector('[data-act=qgnext]');if(b)b.click();return}
  if(t.matches('input[data-c="grade"]')){e.preventDefault();const all=[...document.querySelectorAll('main input[data-c="grade"]')];const i=all.indexOf(t);const nx=all[i+1];
   if(nx){nx.focus();nx.select()}else{t.blur();toast('Última nota del curso guardada')}}});
-document.addEventListener('change',e=>{const t0=e.target;if(t0&&t0.dataset&&t0.dataset.c==='uask'){PR.ask=!!t0.checked;savePR();return}
+document.addEventListener('change',e=>{const t0=e.target;if(t0&&t0.dataset&&t0.dataset.c==='pfx'){pfSync();return}
+if(t0&&t0.dataset&&t0.dataset.c==='uask'){PR.ask=!!t0.checked;savePR();return}
 if(t0&&t0.dataset&&t0.dataset.c==='hor'){const k=t0.dataset.k;S.settings.hor=Object.assign(HOR(),{[k]:k==='lead'?(+t0.value||0):t0.checked});save();scheduleClases(k==='on'&&t0.checked);if(k==='on'&&t0.checked&&!nat()&&window.Notification&&Notification.permission==='default')try{Notification.requestPermission()}catch(e){}render();return}
 const t=e.target;const c=t.dataset&&t.dataset.c;if(!c)return;
  if(c==='grade'){gradeChange(t);return}
@@ -1125,7 +1222,7 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.form)retur
   const o={cid:d.cid,subj:(d.subj||'').trim(),room:(d.room||'').trim(),s:d.s,e:d.e};
   if(id)Object.assign(S.sched.find(x=>x.id===id),o,{day:days[0]});else days.forEach(dy=>S.sched.push(Object.assign({id:uid(),day:dy},o)));
   U.hd=days[0];U.modal=null;save();scheduleClases(true);if(!nat()&&window.Notification&&Notification.permission==='default'&&HOR().on)try{Notification.requestPermission()}catch(e){}toast('Horario guardado');render();return}
- if(f.dataset.form==='plan'){const q=planSaveForm(f);if(!q)return;U.modal=null;toast('Actividad guardada');render();return}
+ if(f.dataset.form==='plan'){const L=planSaveForm(f);if(!L)return;U.modal=null;if(L.length>1)toast(L.length+' actividades creadas, una por grupo');else if(!/desvincul/i.test((document.querySelector('#toast')||{}).textContent||''))toast('Actividad guardada');render();return}
  if(f.dataset.form==='bmove'){const L=estSel();const to=S.courses.find(c=>c.id===d.to);if(!to){return}L.forEach(x=>{x.courseId=to.id});U.bset={};U.modal=null;save();toast(L.length+' estudiante'+(L.length===1?'':'s')+' movido'+(L.length===1?'':'s')+' a '+to.name);render();return}
  if(f.dataset.form==='stu'){const o={name:d.name.trim(),ap:(d.ap||'').trim(),courseId:d.courseId,doc:d.doc.trim(),pref:!!d.pref,g:{name:d.gname.trim(),rel:d.grel.trim(),phone:d.gphone.trim(),email:d.gemail.trim()}};
   if(d.off)o.off=true;if(id){Object.assign(stu(id),o);if(!d.off)delete stu(id).off}else S.students.push(Object.assign({id:uid()},o));U.cid=o.courseId}
