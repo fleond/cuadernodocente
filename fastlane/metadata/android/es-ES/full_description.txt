@@ -1,0 +1,16 @@
+Cuaderno del docente es una aplicación gratuita, libre (GPL-3.0) y pensada para funcionar sin conexión a internet, diseñada para que los docentes lleven el registro diario de sus cursos desde el celular, la tableta o el computador.
+
+Funciones principales:
+- Notas por categorías ponderadas con porcentajes, captura rápida, nota masiva, nota por ausencia sin justificar y exenciones médicas o justificadas.
+- Registro de nivelaciones, validaciones y recuperaciones conservando el historial de la nota original.
+- Control de asistencia diaria (presente, ausente, retardo, evasión, justificación e incumplimiento de uniforme) con planilla resumida y por fechas.
+- Gestión de cursos, años lectivos independientes y perfiles multiusuario con PIN opcional en el mismo dispositivo.
+- Horario docente semanal con carga académica y recordatorios locales antes de cada clase.
+- Planeación de actividades por grupo (vistas de lista, semana y mes), vinculable a Notas y exportable en PDF o CSV.
+- Distribución visual del salón de clases y laboratorios con puestos preferenciales, además de ruleta para participación en clase.
+- Informes académicos y de convivencia en PDF generados localmente, avisos a acudientes con plantillas editables y envío por WhatsApp, SMS o correo.
+- Copias de seguridad locales automáticas y exportación/restauración en archivo JSON.
+- Sincronización opcional con tu propio Google Drive (sin servidor propio ni Google Play Services, usando OAuth 2.0 + PKCE).
+
+Privacidad:
+No requiere registro, no tiene publicidad, no incluye rastreadores ni analítica y no depende de Google Play Services. Todos los datos permanecen en tu dispositivo salvo que actives la sincronización opcional con tu propia cuenta de Google Drive.

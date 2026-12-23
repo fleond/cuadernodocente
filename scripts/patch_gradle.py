@@ -1,17 +1,38 @@
 """Ajusta el proyecto Android generado por Capacitor antes de compilar:
-- versionCode, versionName y firma release en android/app/build.gradle
+- versionCode determinista (SemVer -> MAJOR*10000 + MINOR*100 + PATCH), versionName y firma release
+- dependenciesInfo { includeInApk = false; includeInBundle = false } (requerido para IzzyOnDroid / F-Droid)
 - file_paths.xml para FileProvider (PDF y copias)
 - Plugin nativo OAuthLoopbackPlugin.java + registro en MainActivity.java + deep link de retorno en AndroidManifest.xml
 
-Uso: python3 scripts/patch_gradle.py <versionCode> [versionName]"""
+Uso: python3 scripts/patch_gradle.py <versionCode|auto> [versionName]"""
 import os, re, sys, pathlib
 
-build = int(sys.argv[1])
-name = sys.argv[2] if len(sys.argv) > 2 else "1.%d" % build
+raw_build = sys.argv[1]
+name = sys.argv[2] if len(sys.argv) > 2 else ("1.%s" % raw_build)
+if raw_build == "auto":
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)", name.strip())
+    if not m:
+        raise ValueError("Versión semántica no válida para versionCode automático: %r" % (name,))
+    build = int(m.group(1)) * 10000 + int(m.group(2)) * 100 + int(m.group(3))
+else:
+    build = int(raw_build)
+
 p = pathlib.Path("android/app/build.gradle")
 s = p.read_text(encoding="utf-8")
 s = re.sub(r"versionCode\s+\d+", "versionCode %d" % build, s, count=1)
 s = re.sub(r'versionName\s+"[^"]*"', 'versionName "%s"' % name, s, count=1)
+
+# Desactiva el bloque propietario SigningBlock/dependenciesInfo de Google (limpieza IzzyOnDroid/F-Droid)
+if "dependenciesInfo" not in s:
+    dep_block = '''
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+'''
+    s, n = re.subn(r"(\n\s*buildTypes\s*\{)", dep_block + r"\1", s, count=1)
+    assert n == 1, "No se encontró buildTypes en build.gradle para dependenciesInfo"
+
 env = {k: os.environ.get(k, "") for k in ("KEYSTORE_FILE", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")}
 if all(env.values()) and "signingConfigs.release" not in s:
     block = '''

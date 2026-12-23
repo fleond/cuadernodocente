@@ -1,0 +1,16 @@
+Cuaderno del docente is a free, open-source (GPL-3.0), offline-first teacher gradebook and classroom notebook (UI in Spanish) designed for daily use on Android, Windows, and Linux.
+
+Key features:
+- Weighted grade categories, fast sequential grading, bulk grading, automatic unexcused-absence grading, and medical or excused exemptions.
+- Make-up and recovery grade tracking that preserves original grade history.
+- Daily attendance tracking (present, absent, late, class skip, excused, and uniform compliance) with summary and date-matrix sheets.
+- Multiple courses, separate academic years, and multi-user profiles with optional PIN on shared devices.
+- Weekly teacher timetable with workload summary and local class reminders.
+- Lesson planner per group (list, week, and month views) linkable to gradebook activities and exportable to PDF or CSV.
+- Visual classroom and laboratory seating charts with preferential seating and a random student picker wheel for participation.
+- Locally generated student PDF reports and customizable guardian notifications ready to send via WhatsApp, SMS, or email.
+- Automatic local backups with JSON export and restore stored in IndexedDB.
+- Optional sync with your own Google Drive (serverless OAuth 2.0 + PKCE, no Google Play Services required).
+
+Privacy:
+No account registration, no ads, no trackers, no analytics, and no proprietary Google Play Services. All data stays on your device unless you enable optional synchronization with your own Google Drive account.
