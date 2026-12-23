@@ -551,19 +551,25 @@ function reportPdf(sid){
  const ob=(set.pdfObs||'').trim();if(ob){sect('Observaciones del docente');para(ob,10)}
  need(70);y+=34;d.ln(M,y,M+200,y,'#444444',.7);d.txt(M,y+13,set.docente||'Docente',9.5,{b:1});d.txt(M,y+25,(c.subject||set.asignatura||'')+(set.institucion?' · '+set.institucion:''),8.5,{c:'#555555'});
  return d.finish('Cuaderno del docente · '+s.name+' · '+c.name)}
-function b64(u){let b='';for(let i=0;i<u.length;i+=0x8000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(b)}
+function b64(u){let b='';for(let i=0;i<u.length;i+=0x2000)b+=String.fromCharCode.apply(null,u.subarray(i,i+0x2000));return btoa(b)}
 async function nativeOut(name,title,b64d,txt,save){
- const C=window.Capacitor,det=[];let FS=null,SH=null,uri='';const msg=e=>String((e&&(e.message||e.errorMessage))||e||'error').slice(0,180),cn=e=>/cancel|dismiss/i.test(msg(e));
- try{FS=C.registerPlugin('Filesystem');SH=C.registerPlugin('Share')}catch(e){det.push('plugins: '+msg(e))}
- const wr=(dir,path)=>{const o={path:path,directory:dir,recursive:true};if(b64d!=null)o.data=b64d;else{o.data=txt;o.encoding='utf8'}return FS.writeFile(o)};
+ const det=[];let FS=null,SH=null,uri='';const msg=e=>String((e&&(e.message||e.errorMessage))||e||'error').slice(0,180),cn=e=>/cancel|dismiss/i.test(msg(e));
+ try{FS=plug('Filesystem');SH=plug('Share')}catch(e){det.push('plugins: '+msg(e))}
+ const wr=(dir,path)=>{const o={path:path,directory:dir};if(path.indexOf('/')>=0)o.recursive=true;if(b64d!=null)o.data=b64d;else{o.data=txt;o.encoding='utf8'}return FS.writeFile(o)};
  if(FS&&SH&&!save){
-  try{uri=(await wr('CACHE',name)).uri}catch(e){det.push('preparar archivo: '+msg(e))}
+  try{const res=await wr('CACHE',name);uri=res&&res.uri?res.uri:(await FS.getUri({directory:'CACHE',path:name})).uri}catch(e){det.push('preparar archivo: '+msg(e))}
   if(uri){for(const o of [{files:[uri]},{url:uri}]){try{await SH.share(Object.assign({title:title,dialogTitle:'Enviar o guardar…'},o));toast('Listo');return 'ok'}catch(e){if(cn(e))return 'cancel';det.push('compartir: '+msg(e))}}}
  }
- if(FS){for(const t of [['DOCUMENTS','CuadernoDocente/'+name,'Documentos/CuadernoDocente/'],['EXTERNAL',name,'la carpeta de la app (Android/data)']]){try{await wr(t[0],t[1]);toast('Guardado en '+t[2]+name.slice(0,0));U.modal='<h2>Archivo guardado</h2><p>No se pudo abrir el menú de compartir, así que el archivo quedó guardado en <b>'+esc(t[2])+'</b> con el nombre <b>'+esc(name)+'</b>. Ábrelo desde tu gestor de archivos y envíalo desde allí.</p><button class="btn blk" data-act="closem">Entendido</button>';render();return 'saved'}catch(e){det.push('guardar en '+t[0]+': '+msg(e))}}}
+ if(FS){
+  try{if(FS.requestPermissions)await FS.requestPermissions()}catch(e){}
+  for(const t of [['DOCUMENTS','CuadernoDocente/'+name,'Documentos/CuadernoDocente/'],['EXTERNAL',name,'la carpeta de la app (Android/data)/']]){
+   try{await wr(t[0],t[1]);toast('Guardado en '+t[2]+name);U.modal='<h2>Archivo guardado</h2><p>'+(save?'El archivo quedó guardado en ':'No se pudo abrir el menú de compartir, así que el archivo quedó guardado en ')+'<b>'+esc(t[2])+'</b> con el nombre <b>'+esc(name)+'</b>. Ábrelo desde tu gestor de archivos'+(save?'.':' y envíalo desde allí.')+'</p><button class="btn blk" data-act="closem">Entendido</button>';render();return 'saved'}catch(e){det.push('guardar en '+t[0]+': '+msg(e))}
+  }
+ }
  U.modal='<h2>No se pudo enviar ni guardar el archivo</h2><p class="mut">Detalle técnico (cópialo si necesitas ayuda):</p><pre style="white-space:pre-wrap;font-size:12px;background:var(--card);padding:10px;border-radius:var(--r1)">'+esc(det.join('\n')||'sin detalle')+'</pre><button class="btn blk" data-act="closem">Cerrar</button>';render();return 'fail'}
 async function sharePdf(sid,save){const s=stu(sid);if(!s)return;let u;try{u=reportPdf(sid)}catch(e){toast('No se pudo generar el PDF: '+e.message);return}
- const name=('Informe-'+s.name.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g,'').trim().replace(/\s+/g,'-')+'-'+S.year+'-'+(U.pdf.all?'anual':'P'+U.period)+'.pdf');
+ const safeName=String(s.name||'estudiante').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ]/g,'').trim().replace(/\s+/g,'-')||'estudiante';
+ const name=('Informe-'+safeName+'-'+S.year+'-'+(U.pdf.all?'anual':'P'+U.period)+'.pdf');
  if(nat()){await nativeOut(name,'Informe de '+s.name,b64(u),null,save);return}
  const blob=new Blob([u],{type:'application/pdf'});
  if(!save){try{const f=new File([blob],name,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Informe de '+s.name});return}}catch(e){if(e&&e.name==='AbortError')return}}
@@ -626,7 +632,7 @@ let stm=null;function syncTouch(){if(!syncOn()||!getSm().init)return;clearTimeou
 /* red */
 async function http(method,url,o){o=o||{};const h=Object.assign({},o.headers||{});if(o.form)h['Content-Type']='application/x-www-form-urlencoded';if(o.json)h['Content-Type']='application/json';
  if(window.__net)return window.__net(method,url,h,o);
- let N=null;try{const C=window.Capacitor;N=nat()&&C?(C.Plugins&&C.Plugins.CapacitorHttp)||C.registerPlugin('CapacitorHttp'):null}catch(e){N=null}
+ let N=null;try{const C=window.Capacitor;N=nat()&&C?plug('CapacitorHttp'):null}catch(e){N=null}
  if(nat()&&N){const r=await N.request({url:url,method:method,headers:h,data:o.form||o.json||o.body,responseType:'text'});let d=r.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){}}return{status:r.status,data:d}}
  const body=o.form?new URLSearchParams(o.form).toString():o.json?JSON.stringify(o.json):o.body;
  const res=await fetch(url,{method:method,headers:h,body:body});const tx=await res.text();let d=tx;try{d=JSON.parse(tx)}catch(e){}return{status:res.status,data:d}}
@@ -772,6 +778,16 @@ function vRespaldo(){
  return h}
 function exportData(){return JSON.stringify({app:'cuaderno-docente',version:1,exportedAt:new Date().toISOString(),data:S},null,1)}
 const nat=()=>{const c=window.Capacitor;return!!(c&&c.isNativePlatform&&c.isNativePlatform())};
+const PLUGS={};
+function plug(n){const C=window.Capacitor;if(!C)throw new Error('Capacitor no disponible');if(C.Plugins&&C.Plugins[n])return C.Plugins[n];if(PLUGS[n])return PLUGS[n];if(typeof C.registerPlugin==='function')return(PLUGS[n]=C.registerPlugin(n));
+ if(typeof C.nativePromise==='function'){const hs=Array.isArray(C.PluginHeaders)?C.PluginHeaders:null,hdr=hs?hs.find(h=>h&&h.name===n):null;
+  if(hs&&hs.length&&!hdr)throw new Error('el plugin '+n+' no está disponible en esta versión');
+  return(PLUGS[n]=new Proxy({},{get(_t,prop){if(typeof prop!=='string'||prop==='then')return undefined;
+   if(prop==='addListener')return(ev,fn)=>{if(typeof C.addListener==='function')return Promise.resolve(C.addListener(n,ev,fn));if(typeof C.nativeCallback==='function'){const id=C.nativeCallback(n,'addListener',{eventName:ev},fn);return Promise.resolve({remove:()=>C.nativePromise(n,'removeListener',{callbackId:id,eventName:ev})})}return Promise.reject(new Error('addListener no disponible'))};
+   const m=hdr&&Array.isArray(hdr.methods)?hdr.methods.find(x=>x&&x.name===prop):null;
+   if(m&&m.rtype==='callback'&&typeof C.nativeCallback==='function')return(o,cb)=>C.nativeCallback(n,prop,o||{},cb);
+   return o=>C.nativePromise(n,prop,o||{})}}))}
+ throw new Error('el plugin '+n+' no está disponible en esta versión')}
 async function shareBackup(){const json=exportData();const name='copia-docente-'+today()+'.json';
  if(nat()){const r=await nativeOut(name,'Copia de seguridad del cuaderno',null,json,false);if(r==='ok'||r==='saved'){S.lastCloud=Date.now();persist();if(U.view==='respaldo')render()}return}
  try{const file=new File([json],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Copia de seguridad del cuaderno'});S.lastCloud=Date.now();persist();toast('Copia compartida');if(U.view==='respaldo')render();return}}catch(e){if(e&&e.name==='AbortError')return}
@@ -786,13 +802,13 @@ function restoreFrom(text){let o;try{o=JSON.parse(text)}catch(e){toast('El texto
 /* ---------- recordatorio semanal ---------- */
 const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 async function scheduleReminder(ask){if(!nat())return;
- try{const LN=window.Capacitor.registerPlugin('LocalNotifications');const r=S.settings.recordatorio;
+ try{const LN=plug('LocalNotifications');const r=S.settings.recordatorio;
   await LN.cancel({notifications:[{id:1001}]});if(!r.on)return;
   const pm=ask?await LN.requestPermissions():await LN.checkPermissions();
   if(pm.display!=='granted'){if(ask)toast('Activa las notificaciones de la app en los ajustes del teléfono para recibir el recordatorio');return}
   const hm=String(r.hora||'17:00').split(':');
   await LN.schedule({notifications:[{id:1001,title:'Copia de seguridad del cuaderno',body:'Sube tu copia semanal a Drive o a tu nube: abre Más › Copias de seguridad › Enviar copia.',schedule:{on:{weekday:(+r.dia)+1,hour:+hm[0]||17,minute:+hm[1]||0}}}]})}catch(e){}}
-function initReminder(){if(!nat())return;try{const LN=window.Capacitor.registerPlugin('LocalNotifications');LN.addListener('localNotificationActionPerformed',ev=>{const x=ev&&ev.notification&&ev.notification.extra;if(x&&x.bid&&S.sched.some(b=>b.id===x.bid)){go('horario');blkModal(x.bid)}else go('respaldo')})}catch(e){}
+function initReminder(){if(!nat())return;try{const LN=plug('LocalNotifications');LN.addListener('localNotificationActionPerformed',ev=>{const x=ev&&ev.notification&&ev.notification.extra;if(x&&x.bid&&S.sched.some(b=>b.id===x.bid)){go('horario');blkModal(x.bid)}else go('respaldo')})}catch(e){}
  const first=!S.askedNotif;S.askedNotif=true;persist();scheduleReminder(first)}
 function cloudDue(){const r=S.settings.recordatorio;if(!r.on||!S.courses.length)return 0;const d=Math.floor((Date.now()-(S.lastCloud||S.created||Date.now()))/864e5);return d>=7?d:0}
 
@@ -846,7 +862,7 @@ function classBanner(){const H=HOR();if(!H.on||!S.sched.length)return'';const n=
  const dif=hmin(b.s)-m;return'<div class="warn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="grow" style="min-width:160px"><b>'+(dif>0?'Clase en '+dif+' min':'Clase en curso')+'</b> · '+esc(cname(b.cid))+' · '+esc(bsubj(b))+(b.room?' · '+esc(b.room):'')+'</div><button class="btn sm" data-act="hgo" data-id="'+b.id+'" data-v="asistencia">Pasar lista</button><button class="btn sec sm" style="min-width:44px;padding:0" data-act="hdis" data-id="'+b.id+'" aria-label="Cerrar aviso">✕</button></div>'}
 let hsig='',hbk='';
 async function scheduleClases(ask){if(!nat())return;hsig=JSON.stringify([S.sched,HOR(),S.courses.map(c=>c.name)]);
- try{const LN=window.Capacitor.registerPlugin('LocalNotifications');const H=HOR();
+ try{const LN=plug('LocalNotifications');const H=HOR();
   const pend=await LN.getPending();const old=((pend&&pend.notifications)||[]).filter(n=>n.id>=5000&&n.id<6000).map(n=>({id:n.id}));if(old.length)await LN.cancel({notifications:old});
   if(!H.on||!S.sched.length)return;
   const pm=ask?await LN.requestPermissions():await LN.checkPermissions();if(pm.display!=='granted'){if(ask)toast('Activa las notificaciones de la app en los ajustes del teléfono para recibir los recordatorios de clase');return}
