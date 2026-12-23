@@ -14,5 +14,6 @@ Las versiones nuevas se instalan encima de la anterior sin perder datos.
 - [Privacidad](PRIVACIDAD.md)
 - [Cómo está construido y cómo compilarlo](LEEME.md)
 - [Cómo publicar una versión](GUIA-PUBLICAR.md)
+- [Publicación en IzzyOnDroid / F-Droid](IZZYONDROID.md)
 
 Licencia: GPL-3.0 (ver `LICENSE`).

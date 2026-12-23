@@ -1,0 +1,3 @@
+- Ready for IzzyOnDroid/F-Droid: Fastlane metadata, deterministic SemVer versionCode, and APK built without proprietary dependency signing block.
+- Upgraded Google Drive sync: browser OAuth 2.0 + PKCE (no Play Services), hybrid logical clock, concurrency checks, and IndexedDB storage.
+- Fixed Android PDF report export and native Capacitor 6 plugin bridge.

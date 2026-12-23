@@ -1,0 +1,3 @@
+- Preparación para IzzyOnDroid/F-Droid: metadatos Fastlane, versionCode determinista y APK sin bloque de dependencias propietario.
+- Sincronización Google Drive mejorada: OAuth 2.0 + PKCE en navegador (sin Play Services), reloj lógico, control de concurrencia y almacenamiento IndexedDB.
+- Corrección de exportación de informes PDF y plugins nativos en Android (Capacitor 6).

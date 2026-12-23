@@ -4,7 +4,7 @@
   "private": true,
   "description": "Cuaderno del docente: notas, asistencia y comunicación con acudientes",
   "scripts": {
-    "test": "node tests/test-sync.js"
+    "test": "node tests/test-sync.js && node tests/test-fastlane.js"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

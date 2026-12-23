@@ -69,7 +69,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python3 scripts/patch_gradle.py ${{ github.run_number }} "${VERSION#v}"
+        run: python3 scripts/patch_gradle.py auto "${VERSION#v}"
 
       - name: Compilar APK firmado
         working-directory: android
