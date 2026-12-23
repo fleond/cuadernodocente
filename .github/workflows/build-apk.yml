@@ -21,6 +21,9 @@ jobs:
       - name: Instalar dependencias
         run: npm install
 
+      - name: Probar motor de sincronización
+        run: npm test
+
       - name: Crear proyecto Android
         run: |
           npx cap add android
