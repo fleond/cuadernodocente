@@ -17,7 +17,7 @@
     "appId": "io.github.fleond.cuadernodocente.escritorio",
     "productName": "Cuaderno del docente",
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "net.js", "app/**/*"],
+    "files": ["main.js", "preload.js", "net.js", "oauth.js", "app/**/*"],
     "win": { "target": "nsis", "icon": "build/icon.png" },
     "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Cuaderno-del-docente-Setup-${version}.${ext}" },
     "linux": { "target": "AppImage", "icon": "build/icon.png", "category": "Education", "artifactName": "Cuaderno-del-docente-${version}.${ext}" }

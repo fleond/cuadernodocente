@@ -136,6 +136,8 @@ main{padding:6px 48px 32px}header{padding-left:48px;padding-right:48px}
 </head>
 <body>
 <div id="app"></div>
+<script src="idb-store.js"></script>
+<script src="sync-core.js"></script>
 <script>
 'use strict';
 const $=(s,r=document)=>r.querySelector(s);
@@ -195,14 +197,17 @@ function hydrate(P){P=P&&typeof P==='object'?P:{};const out=Object.assign({},def
 function fixState(){S.settings=Object.assign(defaults().settings,S.settings||{});S.settings.auto=Object.assign({on:true,freq:'close'},S.settings.auto||{});S.settings.recordatorio=Object.assign({on:true,dia:5,hora:'17:00'},S.settings.recordatorio||{});S.settings.hor=Object.assign({on:true,lead:10,auto:true},S.settings.hor||{});S.settings.pdoc=S.settings.pdoc||{};if(!S.created)S.created=Date.now();
  S.settings.avisos=Object.assign({ret:true,aus:true,eva:true,uni:true,nota:true,tarea:true},S.settings.avisos||{});S.labs=S.labs||[];S.templates=S.templates||{};S.ui=S.ui||{};S.labs.forEach(labFix);
  S.settings.tema=Object.assign({},TEMA0,S.settings.tema||{});S.settings.nper=NP();if(!Array.isArray(S.settings.pstart)||S.settings.pstart.length<S.settings.nper)S.settings.pstart=defStarts(S.settings.nper);if(S.settings.period>S.settings.nper)S.settings.period=S.settings.nper}
-function load(){let P=null;try{const r=localStorage.getItem(KEY);P=r?JSON.parse(r):null}catch(e){mem=true}
+const stGet=k=>{try{return window.IDBStore?IDBStore.get(k):localStorage.getItem(k)}catch(e){return null}};
+const stSet=(k,v)=>{try{return window.IDBStore?IDBStore.set(k,v):(localStorage.setItem(k,v),true)}catch(e){return false}};
+const stDel=k=>{try{if(window.IDBStore)IDBStore.del(k);else localStorage.removeItem(k)}catch(e){}};
+function load(){let P=null;try{const r=stGet(KEY);P=r?JSON.parse(r):null}catch(e){mem=true}
  S=hydrate(P);fixState();{const pr=PR.list.find(x=>x.id===PID);if(pr&&pr.name&&!S.settings.docente)S.settings.docente=pr.name}U.period=S.settings.period;U.cid=((S.ui.ycid||{})[S.year])||S.ui.cid||null;
  if(!S.courses.find(c=>c.id===U.cid))U.cid=(S.courses[0]||{}).id||null;
 }
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){mem=true}}
+function persist(){if(!stSet(KEY,JSON.stringify(S)))mem=true}
 function save(){S.lastChange=Date.now();S.ui=S.ui||{};S.ui.cid=U.cid;S.ui.ycid=S.ui.ycid||{};S.ui.ycid[S.year]=U.cid;persist();syncTouch()}
-function getSnaps(){try{return JSON.parse(localStorage.getItem(SNAPKEY)||'[]')}catch(e){return []}}
-function putSnaps(l){try{localStorage.setItem(SNAPKEY,JSON.stringify(l))}catch(e){mem=true}}
+function getSnaps(){try{return JSON.parse(stGet(SNAPKEY)||'[]')}catch(e){return []}}
+function putSnaps(l){if(!stSet(SNAPKEY,JSON.stringify(l)))mem=true}
 function takeSnap(label){const json=JSON.stringify(S);const l=getSnaps();l.unshift({id:uid(),ts:Date.now(),label:label,json:json,size:json.length});putSnaps(l.slice(0,Math.max(1,S.settings.keep|0||10)));S.lastSnap=Date.now();persist()}
 function autoCheck(reason){const a=S.settings.auto;if(!a.on||!S.courses.length)return;const age=Date.now()-(S.lastSnap||0);
  const need=a.freq==='daily'?age>864e5:a.freq==='weekly'?age>6048e5:((reason==='hide'||reason==='start')&&S.lastChange>(S.lastSnap||0));if(need){takeSnap('Automática'+(a.freq==='close'?' al cerrar':''));if(U.view==='respaldo')render()}}
@@ -585,120 +590,137 @@ function vPdf(){const c=course();const O=U.pdf;const L=studs(c.id);
 
 
 /* ---------- sincronización con Google Drive ---------- */
-const AUTHKEY='cuaderno_docente_auth_v1'+PSUF,SYNCKEY='cuaderno_docente_sync_v1'+PSUF,SYNCFILE=PID==='main'?'Cuaderno del docente - sincronización.json':'Cuaderno del docente - sincronización '+PID+'.json',SCOPE='https://www.googleapis.com/auth/drive.file';
-const SSET=['orden','nap','fmtn','docente','asignatura','institucion','pass','absMin','umbral','pais','nper','pstart','salonCols','avisos','hor','pdoc'];
-const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
-const lsPut=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let AU=null,SM=null;const SY={busy:false,msg:'',dev:null,err:''};
-const getAu=()=>AU||(AU=lsGet(AUTHKEY,{}));const putAu=()=>lsPut(AUTHKEY,getAu());
-const getSm=()=>{if(!SM){SM=lsGet(SYNCKEY,null)||{m:{},last:0,init:0,v:2,opt:{open:true,hide:true,every:15}};if(SM.v!==2){SM={m:{},last:0,init:0,v:2,upg:SM.init?1:0,opt:SM.opt}}SM.opt=Object.assign({open:true,hide:true,every:15},SM.opt||{})}return SM};
+const AUTHKEY='cuaderno_docente_auth_v1'+PSUF,SYNCKEY='cuaderno_docente_sync_v1'+PSUF,SCOPE=SyncCore.SYNC_SCOPE;
+const lsGet=(k,d)=>{try{const r=stGet(k);return r?JSON.parse(r):d}catch(e){return d}};
+const lsPut=(k,v)=>{stSet(k,JSON.stringify(v))};
+let AU=null,SM=null;const SY={busy:false,msg:'',dev:null,pkce:false,err:''};
+const getAu=()=>{if(!AU){AU=lsGet(AUTHKEY,{});if(!AU.mode)AU.mode=canPkce()?'pkce':'device';if(PID!=='main'&&AU.tag===undefined){const pr=PR.list.find(x=>x.id===PID);AU.tag=SyncCore.cleanSyncTag(pr&&pr.name?pr.name:PID)}}return AU};
+const putAu=()=>lsPut(AUTHKEY,getAu());
+const getSm=()=>{if(!SM)SM=SyncCore.defaultMeta(lsGet(SYNCKEY,null));return SM};
 const putSm=()=>lsPut(SYNCKEY,getSm());
 const syncOn=()=>!!getAu().rt;
-function hsh(t){let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return(h>>>0).toString(36)+t.length.toString(36)}
-function syncFlat(){const F={};const put=(k,v)=>{F[k]=JSON.stringify(v)};
- Object.keys(S.years).forEach(y=>{put('Y:'+y,1);const D=S.years[y],P=y+'§';
-  D.courses.forEach(c=>put(P+'c:'+c.id,c));D.students.forEach(x=>put(P+'s:'+x.id,x));
-  Object.keys(D.categories).forEach(cid=>(D.categories[cid]||[]).forEach(k=>put(P+'k:'+cid+'|'+k.id,k)));
-  D.activities.forEach(a=>put(P+'a:'+a.id,a));Object.keys(D.grades).forEach(k=>put(P+'g:'+k,D.grades[k]));Object.keys(D.missing).forEach(k=>put(P+'m:'+k,D.missing[k]));Object.keys(D.absent).forEach(k=>put(P+'b:'+k,D.absent[k]));Object.keys(D.exempt).forEach(k=>put(P+'x:'+k,D.exempt[k]));
-  D.recoveries.forEach(r=>put(P+'r:'+r.id,r));D.sched.forEach(b=>put(P+'h:'+b.id,b));D.plan.forEach(q=>put(P+'n:'+q.id,q));
-  Object.keys(D.att).forEach(cid=>Object.keys(D.att[cid]).forEach(dt=>Object.keys(D.att[cid][dt]).forEach(sid=>put(P+'t:'+cid+'|'+dt+'|'+sid,D.att[cid][dt][sid]))));
-  Object.keys(D.layouts).forEach(k=>put(P+'y:'+k,D.layouts[k]))});
- S.labs.forEach(l=>put('l:'+l.id,l));Object.keys(S.templates).forEach(k=>put('p:'+k,S.templates[k]));
- SSET.forEach(k=>{if(S.settings[k]!==undefined)put('z:'+k,S.settings[k])});return F}
-function syncApply(key,val,del){
- if(key.slice(0,2)==='Y:'){const y=key.slice(2);if(del){if(S.years[y]&&Object.keys(S.years).length>1){const was=S.year===y;delete S.years[y];if(was){S.year=Object.keys(S.years).sort().pop();U.cid=null}}}else if(!S.years[y])S.years[y]=yEmpty();return}
- const i=key.indexOf('§');let D=S,k=key;
- if(i>0){const y=key.slice(0,i);k=key.slice(i+1);D=S.years[y];if(!D){if(del)return;D=S.years[y]=yEmpty()}}
- const t=k[0],r=k.slice(2);
- const up=(arr,id)=>{const j=arr.findIndex(x=>x.id===id);if(del){if(j>=0)arr.splice(j,1)}else if(j>=0)arr[j]=val;else arr.push(val)};
- if(t==='c')up(D.courses,r);else if(t==='s')up(D.students,r);else if(t==='a')up(D.activities,r);else if(t==='r')up(D.recoveries,r);
- else if(t==='h')up(D.sched,r);else if(t==='n')up(D.plan,r);
- else if(t==='l'){up(S.labs,r);if(!del)labFix(val)}
- else if(t==='k'){const q=r.split('|');D.categories[q[0]]=D.categories[q[0]]||[];up(D.categories[q[0]],q[1])}
- else if(t==='g'){if(del)delete D.grades[r];else D.grades[r]=val}
- else if(t==='m'){if(del)delete D.missing[r];else D.missing[r]=val}
- else if(t==='b'){if(del)delete D.absent[r];else D.absent[r]=val}
- else if(t==='x'){if(del)delete D.exempt[r];else D.exempt[r]=val}
- else if(t==='t'){const q=r.split('|');if(del){const d=D.att[q[0]]&&D.att[q[0]][q[1]];if(d)delete d[q[2]]}else{D.att[q[0]]=D.att[q[0]]||{};D.att[q[0]][q[1]]=D.att[q[0]][q[1]]||{};D.att[q[0]][q[1]][q[2]]=val}}
- else if(t==='y'){if(del)delete D.layouts[r];else D.layouts[r]=val}
- else if(t==='p'){if(del)delete S.templates[r];else S.templates[r]=val}
- else if(t==='z'){if(!del)S.settings[r]=val}}
-function syncUp1(doc){if(!doc||!doc.items||(doc.v||1)>=2)return doc;const ly=Object.keys(S.years).sort()[0],YT='csakgmrty',items={};
- Object.keys(doc.items).forEach(k=>{items[(k[1]===':'&&YT.indexOf(k[0])>=0)?ly+'§'+k:k]=doc.items[k]});items['Y:'+ly]=[doc.at||Date.now(),1];return Object.assign({},doc,{v:2,items:items})}
-function syncDiff(baseTs){const sm=getSm(),F=syncFlat(),m=sm.m,now=baseTs==null?Date.now():baseTs;
- for(const k in F){const h=hsh(F[k]);const e=m[k];if(!e||e[2]||e[0]!==h)m[k]=[h,now,0]}
- const tn=Date.now();for(const k in m){if(!(k in F)&&!m[k][2])m[k]=[m[k][0],tn,1]}}
-let stm=null;function syncTouch(){if(!syncOn()||!getSm().init)return;clearTimeout(stm);stm=setTimeout(()=>{try{syncDiff();putSm()}catch(e){}},300)}
-/* red */
-async function http(method,url,o){o=o||{};const h=Object.assign({},o.headers||{});if(o.form)h['Content-Type']='application/x-www-form-urlencoded';if(o.json)h['Content-Type']='application/json';
- if(window.__net)return window.__net(method,url,h,o);
+const syncFile=()=>SyncCore.syncFileName(PID,getAu().tag);
+function canPkce(){if(typeof window.__oauthPkce==='function')return true;if(nat()){try{plug('OAuthLoopback');return true}catch(e){return false}}return false}
+let stm=null,liveTm=null;
+function syncBadgeInfo(){if(!syncOn())return null;const sm=getSm();if(SY.busy)return{ic:'↻',lb:'Sincronizando con Google Drive',bg:'var(--blul)',fg:'var(--bT)'};if(SY.err)return{ic:'⚠',lb:'Error de sincronización: '+SY.err,bg:'var(--ambl)',fg:'var(--aT)'};if(sm.dirty)return{ic:'↑',lb:'Cambios pendientes por subir a Drive',bg:'var(--ambl)',fg:'var(--aT)'};return{ic:'✓',lb:'Sincronizado con Google Drive',bg:'var(--accl)',fg:'var(--pT)'}}
+function syncBadgeHtml(){const b=syncBadgeInfo();if(!b)return'';return'<button id="sync-badge" class="chip" style="min-width:44px;padding:0 10px;background:'+b.bg+';color:'+b.fg+';border-color:transparent;font-weight:800" data-act="go" data-v="sync" title="'+esc(b.lb)+'" aria-label="'+esc(b.lb)+'">'+b.ic+'</button>'}
+function updateSyncBadge(){const el=$('#sync-badge'),b=syncBadgeInfo();if(!el||!b)return;el.textContent=b.ic;el.style.background=b.bg;el.style.color=b.fg;el.title=b.lb;el.setAttribute('aria-label',b.lb)}
+function syncTouch(){if(!syncOn()||!getSm().init)return;const sm=getSm();sm.dirty=true;updateSyncBadge();clearTimeout(stm);stm=setTimeout(()=>{try{SyncCore.diffLocal(S,getSm());putSm();updateSyncBadge()}catch(e){}},300);if(sm.opt.live!==false){clearTimeout(liveTm);liveTm=setTimeout(()=>{if(navigator.onLine!==false&&!SY.busy&&getSm().dirty)syncNow({silent:true})},8000)}}
+/* red con timeout */
+function lowHeaders(h){const out={};if(h&&typeof h==='object')Object.keys(h).forEach(k=>{out[k.toLowerCase()]=h[k]});return out}
+async function http(method,url,o){o=o||{};const h=Object.assign({},o.headers||{});if(o.form)h['Content-Type']='application/x-www-form-urlencoded';if(o.json)h['Content-Type']='application/json';const timeoutMs=o.timeoutMs||25000;
+ if(window.__net)return window.__net(method,url,h,Object.assign({},o,{timeoutMs:timeoutMs}));
  let N=null;try{const C=window.Capacitor;N=nat()&&C?plug('CapacitorHttp'):null}catch(e){N=null}
- if(nat()&&N){const r=await N.request({url:url,method:method,headers:h,data:o.form||o.json||o.body,responseType:'text'});let d=r.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){}}return{status:r.status,data:d}}
+ if(nat()&&N){const r=await N.request({url:url,method:method,headers:h,data:o.form||o.json||o.body,responseType:'text',connectTimeout:timeoutMs,readTimeout:timeoutMs});let d=r.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){}}return{status:r.status,data:d,headers:lowHeaders(r.headers)}}
  const body=o.form?new URLSearchParams(o.form).toString():o.json?JSON.stringify(o.json):o.body;
- const res=await fetch(url,{method:method,headers:h,body:body});const tx=await res.text();let d=tx;try{d=JSON.parse(tx)}catch(e){}return{status:res.status,data:d}}
+ const ctrl=typeof AbortController!=='undefined'?new AbortController():null;const tm=ctrl?setTimeout(()=>ctrl.abort(),timeoutMs):null;
+ try{const res=await fetch(url,{method:method,headers:h,body:body,signal:ctrl?ctrl.signal:undefined});const tx=await res.text();let d=tx;try{d=JSON.parse(tx)}catch(e){}return{status:res.status,data:d,headers:{date:res.headers.get('date')||'',etag:res.headers.get('etag')||''}}}
+ catch(e){if(e&&e.name==='AbortError')throw new Error('timeout: tiempo de espera agotado');throw e}
+ finally{if(tm)clearTimeout(tm)}}
 function httpErr(r,pre){const e=new Error((pre||'Error')+' ('+r.status+')'+(r.data&&r.data.error?': '+(r.data.error.message||r.data.error_description||r.data.error):''));e.status=r.status;e.data=r.data;return e}
-/* autorización (flujo de dispositivo: sin Play Services ni redirecciones) */
-async function authStart(){const au=getAu();au.cid=(au.cid||'').trim();au.sec=(au.sec||'').trim();if(!au.cid||!au.sec){toast('Escribe el ID y el secreto de cliente');return}
- SY.err='';try{const r=await http('POST','https://oauth2.googleapis.com/device/code',{form:{client_id:au.cid,scope:SCOPE}});if(r.status!==200)throw httpErr(r,'Google rechazó la solicitud');
-  SY.dev={code:r.data.device_code,user:r.data.user_code,url:r.data.verification_url||'https://www.google.com/device',exp:Date.now()+(r.data.expires_in||1800)*1000,int:(r.data.interval||5)*1000};putAu();render();authPoll(SY.dev)}
- catch(e){SY.err=/Failed to fetch|NetworkError/i.test(e.message)?'Sin conexión o el navegador bloquea la conexión. Usa la app instalada (celular o escritorio) con internet.':e.message;render()}}
+const DR='https://www.googleapis.com/drive/v3/files',UP='https://www.googleapis.com/upload/drive/v3/files';
+const driveApi=SyncCore.createDriveClient(http,httpErr);
+/* autorización: OAuth 2.0 + PKCE vía navegador (recomendado en PC y Android) + respaldo por código de dispositivo */
+async function authStartPkce(){const au=getAu();au.cid=(au.cid||'').trim();au.sec=(au.sec||'').trim();if(!au.cid){toast('Escribe el ID de cliente');return}
+ if(!canPkce()){toast('El inicio de sesión directo por navegador está disponible en la app de Windows, Linux o Android. Usa «Código de dispositivo» en web.');return}
+ SY.err='';SY.pkce=true;SY.dev=null;putAu();render();
+ try{const pk=await SyncCore.pkcePair(),st=SyncCore.genId(20);
+  const req={clientId:au.cid,scope:SCOPE,challenge:pk.challenge,method:pk.method,state:st};
+  const cbRes=typeof window.__oauthPkce==='function'?await window.__oauthPkce(req):await plug('OAuthLoopback').start(req);
+  if(!SY.pkce)return;
+  const form={client_id:au.cid,code:cbRes.code,code_verifier:pk.verifier,redirect_uri:cbRes.redirectUri,grant_type:'authorization_code'};
+  if(au.sec)form.client_secret=au.sec;
+  const r=await http('POST','https://oauth2.googleapis.com/token',{form:form});
+  if(r.status!==200||!r.data||!r.data.access_token)throw httpErr(r,'Google no completó el intercambio de acceso');
+  if(!r.data.refresh_token)throw new Error('Google no entregó token permanente. Revoca el permiso en myaccount.google.com/permissions y vuelve a conectar.');
+  au.rt=r.data.refresh_token;au.at=r.data.access_token;au.exp=Date.now()+(r.data.expires_in||3600)*1000;au.fid='';au.mode='pkce';putAu();
+  SY.pkce=false;SY.err='';toast('Cuenta conectada');render();syncNow({force:true})}
+ catch(e){SY.pkce=false;SY.err=/Failed to fetch|NetworkError|timeout/i.test(String(e&&e.message||e))?'Sin conexión o tiempo de espera agotado. Intenta de nuevo con internet.':String(e&&e.message||e);render()}}
+async function authStartDevice(){const au=getAu();au.cid=(au.cid||'').trim();au.sec=(au.sec||'').trim();if(!au.cid||!au.sec){toast('Escribe el ID y el secreto de cliente');return}
+ SY.err='';SY.pkce=false;try{const r=await http('POST','https://oauth2.googleapis.com/device/code',{form:{client_id:au.cid,scope:SCOPE}});if(r.status!==200)throw httpErr(r,'Google rechazó la solicitud');
+  SY.dev={code:r.data.device_code,user:r.data.user_code,url:r.data.verification_url||'https://www.google.com/device',exp:Date.now()+(r.data.expires_in||1800)*1000,int:(r.data.interval||5)*1000};au.mode='device';putAu();render();authPoll(SY.dev)}
+ catch(e){SY.err=/Failed to fetch|NetworkError|timeout/i.test(e.message)?'Sin conexión o el navegador bloquea la conexión. Usa la app instalada (celular o escritorio) con internet.':e.message;render()}}
+function authStart(){const au=getAu();if(au.mode==='device'||!canPkce())return authStartDevice();return authStartPkce()}
+function authCancel(){SY.dev=null;if(SY.pkce){SY.pkce=false;try{if(typeof window.__oauthCancel==='function')window.__oauthCancel();else if(nat())plug('OAuthLoopback').cancel()}catch(e){}}render()}
 async function authPoll(dev){const au=getAu();
  while(SY.dev===dev){await new Promise(r=>setTimeout(r,dev.int));if(SY.dev!==dev)return;if(Date.now()>dev.exp){SY.dev=null;SY.err='El código venció. Vuelve a intentarlo.';render();return}
   let r;try{r=await http('POST','https://oauth2.googleapis.com/token',{form:{client_id:au.cid,client_secret:au.sec,device_code:dev.code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'}})}catch(e){continue}
   const er=r.data&&r.data.error;
-  if(r.status===200&&r.data.refresh_token){au.rt=r.data.refresh_token;au.at=r.data.access_token;au.exp=Date.now()+(r.data.expires_in||3600)*1000;au.fid='';putAu();SY.dev=null;SY.err='';toast('Cuenta conectada');render();syncNow();return}
+  if(r.status===200&&r.data.refresh_token){au.rt=r.data.refresh_token;au.at=r.data.access_token;au.exp=Date.now()+(r.data.expires_in||3600)*1000;au.fid='';putAu();SY.dev=null;SY.err='';toast('Cuenta conectada');render();syncNow({force:true});return}
   if(er==='slow_down')dev.int+=5000;else if(er==='access_denied'){SY.dev=null;SY.err='Cancelaste la autorización en Google.';render();return}else if(er&&er!=='authorization_pending'){SY.dev=null;SY.err='Google respondió: '+er+(r.data.error_description?' · '+r.data.error_description:'');render();return}}}
 async function accessToken(){const au=getAu();if(au.at&&au.exp>Date.now()+60000)return au.at;
- const r=await http('POST','https://oauth2.googleapis.com/token',{form:{client_id:au.cid,client_secret:au.sec,refresh_token:au.rt,grant_type:'refresh_token'}});
+ const form={client_id:au.cid,refresh_token:au.rt,grant_type:'refresh_token'};if(au.sec)form.client_secret=au.sec;
+ const r=await http('POST','https://oauth2.googleapis.com/token',{form:form});
  if(r.status!==200){if(r.data&&r.data.error==='invalid_grant'){au.rt='';au.at='';putAu();throw new Error('La autorización venció. Vuelve a conectar la cuenta.')}throw httpErr(r,'No se pudo renovar el acceso')}
+ if(r.headers&&r.headers.date)SyncCore.updateClockSkew(getSm(),r.headers.date);
  au.at=r.data.access_token;au.exp=Date.now()+(r.data.expires_in||3600)*1000;putAu();return au.at}
-/* Drive */
-const DR='https://www.googleapis.com/drive/v3/files',UP='https://www.googleapis.com/upload/drive/v3/files';
-async function driveFind(tk){const r=await http('GET',DR+'?q='+encodeURIComponent("name='"+SYNCFILE+"' and trashed=false")+'&fields=files(id,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=5',{headers:{Authorization:'Bearer '+tk}});if(r.status!==200)throw httpErr(r,'No se pudo buscar en Drive');return r.data.files&&r.data.files[0]?r.data.files[0].id:null}
-async function driveRead(tk,id){const r=await http('GET',DR+'/'+id+'?alt=media',{headers:{Authorization:'Bearer '+tk}});if(r.status!==200)throw httpErr(r,'No se pudo leer el archivo de Drive');let d=r.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(e){throw new Error('El archivo de sincronización está dañado')}}return d}
-async function driveWrite(tk,id,doc){const HD={Authorization:'Bearer '+tk};
- if(!id){const c=await http('POST',DR+'?fields=id',{headers:HD,json:{name:SYNCFILE,mimeType:'text/plain',description:'Datos de sincronización de la app Cuaderno del docente'}});if(c.status!==200)throw httpErr(c,'No se pudo crear el archivo en Drive');id=c.data.id}
- const u=await http('PATCH',UP+'/'+id+'?uploadType=media',{headers:Object.assign({'Content-Type':'text/plain'},HD),body:JSON.stringify(doc)});if(u.status!==200)throw httpErr(u,'No se pudo subir a Drive');return id}
-/* fusión */
-async function syncNow(opt){opt=opt||{};const au=getAu();if(!au.rt||SY.busy)return;SY.busy=true;SY.err='';SY.msg='Sincronizando…';if(U.view==='sync'&&!opt.silent)render();
- try{const sm=getSm();const tk=await accessToken();let fid=au.fid,remote=null;
-  if(fid){try{remote=await driveRead(tk,fid)}catch(e){if(e.status===404)fid=null;else throw e}}
-  if(!fid){fid=await driveFind(tk);remote=fid?await driveRead(tk,fid):null}
-  const legacy=!!remote&&(remote.v||1)<2;remote=syncUp1(remote);
-  const first=!sm.init;
-  if(first&&remote&&!opt.confirmed&&!sm.upg){SY.busy=false;SY.msg='';askConfirm('Ya hay datos de sincronización en tu Google Drive (de otro dispositivo). Se combinarán con los de este equipo; si el mismo dato está en ambos, se conserva el de Drive. Antes se guarda una copia local por seguridad.',()=>syncNow({confirmed:true}));return}
-  if(first){takeSnap('Antes de sincronizar');syncDiff(remote?0:Date.now())}else syncDiff();
-  const R=(remote&&remote.items)||{},m=sm.m,adopt={};let nAd=0,needUp=!remote;
-  new Set(Object.keys(R).concat(Object.keys(m))).forEach(k=>{const r=R[k],l=m[k];const rt=r?r[0]:-1,lt=l?l[1]:-1;if(r&&(!l||rt>lt)){adopt[k]=r;nAd++}else if(l&&(!r||lt>rt))needUp=true});
-  Object.keys(adopt).forEach(k=>{const r=adopt[k];syncApply(k,r[2]?null:r[1],!!r[2])});
-  if(nAd){const F=syncFlat();Object.keys(adopt).forEach(k=>{const r=adopt[k];m[k]=(r[2]||!(k in F))?[ '',r[0],1]:[hsh(F[k]),r[0],0]});
-   const np=NP();if(S.settings.period>np)S.settings.period=np;if(U.period>np)U.period=np;if(!S.courses.find(c=>c.id===U.cid))U.cid=(S.courses[0]||{}).id||null;if(!Array.isArray(S.settings.pstart)||S.settings.pstart.length<np)S.settings.pstart=defStarts(np);S.lastChange=Date.now();persist()}
-  const cut=Date.now()-120*864e5;Object.keys(m).forEach(k=>{if(m[k][2]&&m[k][1]<cut)delete m[k]});
-  if(needUp||nAd||legacy){const F=syncFlat(),items={};Object.keys(m).forEach(k=>{const e=m[k];if(e[2])items[k]=[e[1],null,1];else if(k in F)items[k]=[e[1],JSON.parse(F[k])]});
-   if(needUp||legacy)fid=await driveWrite(tk,fid,{v:2,app:'cuaderno-docente',at:Date.now(),items:items})}
-  au.fid=fid;putAu();sm.init=1;sm.upg=0;sm.last=Date.now();putSm();SY.msg='';SY.busy=false;
-  if(nAd){toast(nAd+' cambio'+(nAd===1?'':'s')+' recibido'+(nAd===1?'':'s')+' de Google Drive');const ae=document.activeElement;if(!(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)))render()}
-  else if(!opt.silent)toast('Sincronizado con Google Drive');
-  if(U.view==='sync')render();return{adopted:nAd,uploaded:needUp}}
- catch(e){SY.busy=false;SY.msg='';SY.err=/Failed to fetch|NetworkError|timeout/i.test(e.message)?'Sin conexión. Se intentará de nuevo más tarde.':e.message;if(!opt.silent)toast(SY.err);if(U.view==='sync')render()}}
-function syncAuto(why){const au=getAu();if(!au.rt||!getSm().init||SY.busy)return;const o=getSm().opt;if(why==='open'&&!o.open)return;if(why==='hide'&&!o.hide)return;if(why==='tick'&&!(o.every>0&&Date.now()-getSm().last>o.every*6e4))return;if(why==='open'&&Date.now()-getSm().last<12e4)return;syncNow({silent:true})}
-function syncDisconnect(){const au=getAu();AU={cid:au.cid,sec:au.sec};putAu();SM=null;try{localStorage.removeItem(SYNCKEY)}catch(e){}SY.err='';SY.dev=null;render();toast('Sincronización desconectada. El archivo de Drive no se borró.')}
-function vSync(){const au=getAu(),sm=getSm();let h='';
+/* fusión con control de concurrencia, reloj lógico HLC y deduplicación */
+async function syncNow(opt){opt=opt||{};const au=getAu();if(!au.rt||SY.busy)return;clearTimeout(liveTm);SY.busy=true;SY.err='';SY.msg='Sincronizando…';updateSyncBadge();if(U.view==='sync'&&!opt.silent)render();
+ try{const sm=getSm();
+  const res=await SyncCore.runSync({
+   state:S,auth:au,meta:sm,drive:driveApi,fileName:syncFile(),opt:opt,getToken:accessToken,
+   helpers:{
+    yEmpty:yEmpty,labFix:labFix,takeSnap:takeSnap,
+    onYearRemoved:()=>{U.cid=null},
+    afterAdopt:()=>{const np=NP();if(S.settings.period>np)S.settings.period=np;if(U.period>np)U.period=np;if(!S.courses.find(c=>c.id===U.cid))U.cid=(S.courses[0]||{}).id||null;if(!Array.isArray(S.settings.pstart)||S.settings.pstart.length<np)S.settings.pstart=defStarts(np);S.lastChange=Date.now();persist()}
+   }
+  });
+  if(res.status==='confirm'){SY.busy=false;SY.msg='';updateSyncBadge();askConfirm('Ya hay datos de sincronización en tu Google Drive (de otro dispositivo). Se combinarán con los de este equipo; si el mismo dato está en ambos, se conserva el más reciente. Antes se guarda una copia local por seguridad.',()=>syncNow({confirmed:true,force:true}));return}
+  SM=res.meta;putAu();putSm();SY.msg='';SY.busy=false;updateSyncBadge();
+  if(res.adopted){toast(res.adopted+' cambio'+(res.adopted===1?'':'s')+' recibido'+(res.adopted===1?'':'s')+' de Google Drive'+(res.conflicts.length?' ('+res.conflicts.length+' conflicto'+(res.conflicts.length===1?'':'s')+')':''));const ae=document.activeElement;if(!(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)))render()}
+  else if(!opt.silent)toast(res.status==='noop'?'Ya estás al día con Google Drive':'Sincronizado con Google Drive');
+  if(U.view==='sync')render();return res}
+ catch(e){SY.busy=false;SY.msg='';const sm=getSm();SY.err=/Failed to fetch|NetworkError|timeout/i.test(String(e&&e.message||e))?'Sin conexión. Se intentará de nuevo al recuperar internet.':String(e&&e.message||e);SyncCore.pushLog(sm,{kind:'err',msg:SY.err});putSm();updateSyncBadge();if(!opt.silent)toast(SY.err);if(U.view==='sync')render()}}
+function syncAuto(why){const au=getAu();if(!au.rt||!getSm().init||SY.busy)return;if(navigator.onLine===false)return;const o=getSm().opt;if(why==='open'&&!o.open)return;if(why==='hide'&&!o.hide)return;if(why==='tick'&&!(o.every>0&&Date.now()-getSm().last>o.every*6e4))return;if(why==='open'&&Date.now()-getSm().last<6e4&&!getSm().dirty)return;syncNow({silent:true})}
+function syncDisconnect(){const au=getAu();AU={cid:au.cid,sec:au.sec,mode:au.mode,tag:au.tag};putAu();SM=null;stDel(SYNCKEY);SY.err='';SY.dev=null;SY.pkce=false;render();toast('Sincronización desconectada. El archivo de Drive no se borró.')}
+function vSync(){const au=getAu(),sm=getSm(),pkOk=canPkce(),storeLbl=(window.IDBStore&&IDBStore.backend()==='indexeddb')?'IndexedDB (alta capacidad)':'localStorage';let h='';
  if(au.rt){const when=sm.last?new Date(sm.last).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}):'todavía no';
-  h+='<div class="card"><div class="h" style="margin-top:0">Conectado a Google Drive</div><div class="mut">Última sincronización: '+when+'</div>'+(SY.busy?'<div class="mut" style="margin-top:6px">Sincronizando…</div>':'')+(SY.err?'<div class="warn" style="margin-top:8px">'+esc(SY.err)+'</div>':'')+'<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="flex:1" data-act="syncnow"'+(SY.busy?' disabled':'')+'>Sincronizar ahora</button><button class="btn red" data-act="syncoff">Desconectar</button></div></div>';
+  const skewMin=Math.round((sm.skew||0)/60000);
+  h+='<div class="card"><div class="h" style="margin-top:0">Conectado a Google Drive</div>'+
+   '<div class="mut">Última sincronización: <b>'+when+'</b>'+(sm.dirty?' · <span style="color:var(--amb)">Cambios pendientes por subir</span>':' · Al día')+'</div>'+
+   '<div class="mut" style="margin-top:4px">Archivo: <b>'+esc(syncFile())+'</b> · Almacenamiento local: '+storeLbl+'</div>'+
+   (Math.abs(skewMin)>=2?'<div class="mut" style="margin-top:4px">Ajuste de reloj automático activo ('+(skewMin>0?'+':'')+skewMin+' min respecto a Google)</div>':'')+
+   (SY.busy?'<div class="mut" style="margin-top:6px">Sincronizando…</div>':'')+
+   (SY.err?'<div class="warn" style="margin-top:8px">'+esc(SY.err)+'</div>':'')+
+   '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" style="flex:1" data-act="syncnow"'+(SY.busy?' disabled':'')+'>Sincronizar ahora</button><button class="btn sec sm" data-act="syncforce"'+(SY.busy?' disabled':'')+'>Forzar revisión</button><button class="btn red sm" data-act="syncoff">Desconectar</button></div></div>';
   const tg=(k,l,d)=>'<label class="chk"><input type="checkbox" data-c="syncopt" data-k="'+k+'"'+(sm.opt[k]?' checked':'')+'><span>'+l+'<div class="mut">'+d+'</div></span></label>';
-  h+='<div class="card"><div class="h" style="margin-top:0">Cuándo sincronizar</div>'+tg('open','Al abrir la app','Descarga lo que hiciste en otro dispositivo')+tg('hide','Al salir de la app','Sube tus cambios al cerrar o cambiar de aplicación')+'<label class="f" style="margin-top:6px">Mientras la app está abierta<select class="in" data-c="syncopt" data-k="every">'+[[0,'No repetir'],[5,'Cada 5 minutos'],[15,'Cada 15 minutos'],[30,'Cada 30 minutos'],[60,'Cada hora']].map(o=>'<option value="'+o[0]+'"'+(+sm.opt.every===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></div>';
-  h+='<div class="card"><div class="mut" style="line-height:1.5">Se sincronizan cursos, estudiantes, categorías, notas, asistencia, uniforme, nivelaciones, distribución y plantillas. Si el mismo dato se cambió en dos dispositivos, se conserva el más reciente (revisa que la hora de ambos sea correcta). Los datos quedan en un archivo de tu propio Drive llamado «'+SYNCFILE+'». La apariencia y las copias locales no se sincronizan.</div></div>'}
+  h+='<div class="card"><div class="h" style="margin-top:0">Cuándo sincronizar</div>'+
+   tg('live','Automáticamente tras editar','Sube tus cambios ~8 segundos después de guardar si hay internet')+
+   tg('open','Al abrir la app','Revisa si hubo cambios en otro dispositivo (verificación rápida)')+
+   tg('hide','Al salir de la app','Intenta subir cambios pendientes al cambiar de aplicación')+
+   '<label class="f" style="margin-top:6px">Mientras la app está abierta<select class="in" data-c="syncopt" data-k="every">'+[[0,'No repetir'],[5,'Cada 5 minutos'],[15,'Cada 15 minutos'],[30,'Cada 30 minutos'],[60,'Cada hora']].map(o=>'<option value="'+o[0]+'"'+(+sm.opt.every===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></div>';
+  h+='<div class="card"><div class="h" style="margin-top:0">Configurar otro dispositivo</div><div class="mut" style="margin-bottom:8px">Copia este código para pegar tu configuración en tu celular o computador sin volver a escribir ID ni secreto.</div><button class="btn sec blk" data-act="synccopycfg">Copiar código de configuración</button></div>';
+  if(sm.conflicts&&sm.conflicts.length){
+   h+='<details class="card"><summary style="font-weight:800;min-height:44px;display:flex;align-items:center">Conflictos resueltos ('+sm.conflicts.length+')</summary><div class="mut" style="margin:4px 0 8px">Cuando el mismo dato se editó en dos dispositivos a la vez, se conservó el más reciente (protegido contra desfase de reloj):</div>'+
+    sm.conflicts.slice(0,12).map(c=>'<div class="row" style="min-height:0;padding:6px 0"><div class="grow"><b>'+esc(c.label)+'</b><div class="mut">'+new Date(c.at).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'})+' · ganó '+(c.winner==='remote'?'Google Drive':'este equipo')+'</div></div></div>').join('')+
+    '<button class="btn sec sm" style="margin-top:8px" data-act="syncclearc">Limpiar lista</button></details>';
+  }
+  if(sm.log&&sm.log.length){
+   h+='<details class="card"><summary style="font-weight:800;min-height:44px;display:flex;align-items:center">Historial reciente ('+sm.log.length+')</summary>'+
+    sm.log.slice(0,10).map(x=>'<div class="row" style="min-height:0;padding:6px 0"><div class="grow"><div class="mut">'+new Date(x.at).toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'})+'</div><div style="font-size:13px;color:'+(x.kind==='err'?'var(--red)':'var(--ink)')+'">'+esc(x.msg)+'</div></div></div>').join('')+'</details>';
+  }
+  h+='<div class="card"><div class="mut" style="line-height:1.5">Se sincronizan cursos, estudiantes, categorías, notas, asistencia, uniforme, nivelaciones, horario, planeación, distribución, observaciones PDF y plantillas. Si dos dispositivos suben a la vez, el motor detecta el cambio y re-fusiona antes de guardar. Los nuevos archivos se crean en la carpeta «Cuaderno del docente» de tu Drive.</div></div>'}
+ else if(SY.pkce){
+  h+='<div class="card" style="text-align:center"><div class="h" style="margin-top:0">Abriendo Google en tu navegador…</div><div class="mut" style="line-height:1.5;margin-bottom:12px">Inicia sesión con tu cuenta de Google y aprueba el permiso. Al terminar volverás automáticamente a Cuaderno del docente.</div><button class="btn sec blk" data-act="synccancel">Cancelar</button></div>'}
  else if(SY.dev){const d=SY.dev;h+='<div class="card" style="text-align:center"><div class="mut">1. Abre esta página en cualquier navegador e inicia sesión con tu cuenta de Google</div><a class="btn sec blk" style="margin:8px 0" target="_blank" rel="noopener" href="'+esc(d.url)+'">'+esc(d.url.replace('https://',''))+'</a><div class="mut">2. Escribe este código</div><div style="font-size:34px;font-weight:800;letter-spacing:4px;margin:8px 0;color:var(--acc)">'+esc(d.user)+'</div><div class="mut">3. Acepta el permiso. La app detectará la autorización sola.</div><div class="mut" style="margin-top:10px">Esperando autorización…</div><button class="btn sec blk" style="margin-top:10px" data-act="synccancel">Cancelar</button></div>'}
- else{h+='<div class="card"><div class="h" style="margin-top:0">Conecta tu cuenta de Google</div><div class="mut" style="line-height:1.5;margin-bottom:10px">La app guardará tus datos en un archivo de tu propio Google Drive y los mantendrá al día entre tus dispositivos (celular, tableta…). Necesitas un «ID de cliente» propio de Google; se crea una sola vez (guía abajo).</div>'+(SY.err?'<div class="warn">'+esc(SY.err)+'</div>':'')+
-  '<label class="f">ID de cliente<input class="in" data-c="auth" data-k="cid" autocomplete="off" autocapitalize="off" placeholder="1234-abc.apps.googleusercontent.com" value="'+esc(au.cid||'')+'"></label><label class="f">Secreto de cliente<input class="in" data-c="auth" data-k="sec" autocomplete="off" autocapitalize="off" value="'+esc(au.sec||'')+'"></label><button class="btn blk" data-act="syncconnect">Conectar con Google</button></div>'+
-  '<details class="card"><summary style="font-weight:800;min-height:44px;display:flex;align-items:center">Cómo obtener el ID y el secreto (una sola vez)</summary><ol style="line-height:1.55;padding-left:20px;margin:6px 0 0">'+
-  '<li>Entra a <b>console.cloud.google.com</b> con tu cuenta y crea un proyecto nuevo, por ejemplo «Cuaderno docente».</li>'+
-  '<li>En <b>APIs y servicios → Biblioteca</b> busca <b>Google Drive API</b> y pulsa <b>Habilitar</b>.</li>'+
-  '<li>En <b>Pantalla de consentimiento OAuth</b> (o Google Auth Platform) elige tipo <b>Externo</b>, escribe el nombre de la app y tu correo, y agrega el permiso <b>.../auth/drive.file</b>.</li>'+
-  '<li>Pasa la app a <b>En producción</b> (si queda en «Prueba», la autorización caduca cada 7 días). Si Google muestra un aviso de app no verificada, es normal en tu propio proyecto.</li>'+
-  '<li>En <b>Credenciales → Crear credenciales → ID de cliente de OAuth</b> elige el tipo <b>Televisores y dispositivos de entrada limitada</b>.</li>'+
-  '<li>Copia el <b>ID de cliente</b> y el <b>secreto</b> y pégalos arriba. En tu otro dispositivo usa los mismos dos valores y la misma cuenta de Google.</li></ol></details>'}
+ else{
+  const isPkce=pkOk&&au.mode!=='device';
+  h+='<div class="card"><div class="h" style="margin-top:0">Conecta tu cuenta de Google</div><div class="mut" style="line-height:1.5;margin-bottom:10px">Tus datos se guardan en tu propio Google Drive (sin servidores intermedios) y se mantienen al día entre Windows, Linux y Android.</div>'+(SY.err?'<div class="warn">'+esc(SY.err)+'</div>':'')+
+   (pkOk?'<div class="seg" style="margin-bottom:10px"><button class="'+(isPkce?'p':'')+'" data-act="syncmode" data-v="pkce">Navegador (PKCE)</button><button class="'+(!isPkce?'p':'')+'" data-act="syncmode" data-v="device">Código de dispositivo</button></div>':'')+
+   '<label class="f">ID de cliente<input class="in" data-c="auth" data-k="cid" autocomplete="off" autocapitalize="off" placeholder="1234-abc.apps.googleusercontent.com" value="'+esc(au.cid||'')+'"></label>'+
+   '<label class="f">Secreto de cliente'+(isPkce?' (requerido por Google en clientes de escritorio)':'')+'<input class="in" data-c="auth" data-k="sec" autocomplete="off" autocapitalize="off" value="'+esc(au.sec||'')+'"></label>'+
+   (PID!=='main'?'<label class="f">Etiqueta del archivo de este perfil (úsala igual en tus otros equipos)<input class="in" data-c="auth" data-k="tag" autocomplete="off" autocapitalize="off" placeholder="ej. laura-gomez" value="'+esc(au.tag||'')+'"></label>':'')+
+   '<button class="btn blk" data-act="syncconnect">'+(isPkce?'Conectar con Google en el navegador':'Conectar con código de dispositivo')+'</button>'+
+   '<button class="btn sec blk" style="margin-top:8px" data-act="syncpastecfg">Pegar código de otro dispositivo</button></div>'+
+   '<details class="card"><summary style="font-weight:800;min-height:44px;display:flex;align-items:center">Cómo obtener el ID y el secreto (una sola vez)</summary><ol style="line-height:1.55;padding-left:20px;margin:6px 0 0">'+
+   '<li>Entra a <b>console.cloud.google.com</b> con tu cuenta y crea un proyecto nuevo, por ejemplo «Cuaderno docente».</li>'+
+   '<li>En <b>APIs y servicios → Biblioteca</b> busca <b>Google Drive API</b> y pulsa <b>Habilitar</b>.</li>'+
+   '<li>En <b>Pantalla de consentimiento OAuth</b> (o Google Auth Platform) elige <b>Externo</b>, escribe el nombre de la app y tu correo, y agrega el permiso <b>.../auth/drive.file</b>.</li>'+
+   '<li>Pasa la app a <b>En producción</b> (si queda en «Prueba», la autorización caduca cada 7 días). Si Google muestra un aviso de app no verificada, es normal en tu propio proyecto.</li>'+
+   (isPkce
+    ?'<li>En <b>Credenciales → Crear credenciales → ID de cliente de OAuth</b> elige el tipo <b>Aplicación de escritorio</b> (ese mismo cliente funciona en Windows, Linux y Android con PKCE, sin copiar códigos).</li>'
+    :'<li>En <b>Credenciales → Crear credenciales → ID de cliente de OAuth</b> elige el tipo <b>Televisores y dispositivos de entrada limitada</b>.</li>')+
+   '<li>Copia el <b>ID de cliente</b> y el <b>secreto</b> y pégalos arriba. En tu segundo dispositivo puedes usar «Copiar código de configuración».</li></ol></details>'}
  return h}
 
 
@@ -1056,7 +1078,7 @@ function render(){if(GATE)return;
  applyTheme();const app=$('#app');const keepT=$('#toast');const old=$('main');const top=old?old.scrollTop:0;const v=U.view;
  if(!U.catId||(U.catId!=='__sum'&&U.cid&&!cats(U.cid).find(k=>k.id===U.catId)))U.catId=U.cid&&cats(U.cid)[0]?cats(U.cid)[0].id:null;
  const nav=[['home','Inicio','home'],['notas','Notas','notas'],['asistencia','Asistencia','asis'],['estudiantes','Estudiantes','est'],['mas','Más','mas']];
- app.innerHTML='<header>'+(BACK[v]?'<button class="btn sec sm" style="min-width:44px;padding:0" data-act="go" data-v="'+BACK[v]+'" aria-label="Volver">'+ico('back')+'</button>':'')+'<h1>'+TITLES[v]+'</h1>'+(PR.list.length>1?'<button class="chip" style="margin-left:auto" data-act="go" data-v="usuarios" aria-label="Usuario: '+esc(pName(PR.list.find(x=>x.id===PID)))+'. Cambiar de usuario">'+esc(pIni(PR.list.find(x=>x.id===PID)))+'</button>':'')+'<button class="chip'+(v==='anios'?' on':'')+'" style="margin-left:'+(PR.list.length>1?'6px':'auto')+'" data-act="go" data-v="anios" aria-label="Año lectivo '+esc(S.year)+'. Cambiar">'+esc(S.year)+'</button></header><main>'+banner(v)+VIEWS[v]()+'</main><nav>'+nav.map(n=>'<button class="'+(TABOF[v]===(n[0]==='asistencia'?'asistencia':n[0])?'on':'')+'" data-act="go" data-v="'+n[0]+'">'+ico(n[2])+n[1]+'</button>').join('')+'</nav>'+(U.modal?'<div class="ov" data-act="ov"><div class="sheet">'+U.modal+'</div></div>':'');
+ app.innerHTML='<header>'+(BACK[v]?'<button class="btn sec sm" style="min-width:44px;padding:0" data-act="go" data-v="'+BACK[v]+'" aria-label="Volver">'+ico('back')+'</button>':'')+'<h1>'+TITLES[v]+'</h1>'+syncBadgeHtml()+(PR.list.length>1?'<button class="chip" style="margin-left:'+(syncOn()?'6px':'auto')+'" data-act="go" data-v="usuarios" aria-label="Usuario: '+esc(pName(PR.list.find(x=>x.id===PID)))+'. Cambiar de usuario">'+esc(pIni(PR.list.find(x=>x.id===PID)))+'</button>':'')+'<button class="chip'+(v==='anios'?' on':'')+'" style="margin-left:'+((PR.list.length>1||syncOn())?'6px':'auto')+'" data-act="go" data-v="anios" aria-label="Año lectivo '+esc(S.year)+'. Cambiar">'+esc(S.year)+'</button></header><main>'+banner(v)+VIEWS[v]()+'</main><nav>'+nav.map(n=>'<button class="'+(TABOF[v]===(n[0]==='asistencia'?'asistencia':n[0])?'on':'')+'" data-act="go" data-v="'+n[0]+'">'+ico(n[2])+n[1]+'</button>').join('')+'</nav>'+(U.modal?'<div class="ov" data-act="ov"><div class="sheet">'+U.modal+'</div></div>':'');
  const m=$('main');if(m)m.scrollTop=top;if(keepT)app.appendChild(keepT)}
 let tt;function toast(t){clearTimeout(tt);let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';e.setAttribute('role','status');$('#app').appendChild(e)}e.textContent=t;tt=setTimeout(()=>e&&e.remove(),3200)}
 function askConfirm(msg,fn){cb=fn;U.modal='<h2>¿Confirmas?</h2><p>'+esc(msg)+'</p><div style="display:flex;gap:10px"><button class="btn sec" style="flex:1" data-act="closem">Cancelar</button><button class="btn" style="flex:1" data-act="okconf">Aceptar</button></div>';render()}
@@ -1083,7 +1105,7 @@ const A={
  rlsave:()=>{const el=$('#rlnota');const n=parseNote(el?el.value:'');if(n==null)return toast('Escribe una nota entre 1,0 y 5,0');rlGrade(n)},
  setyear:t=>{setYear(t.dataset.y);toast('Año '+t.dataset.y+' abierto');render()},
  delyear:t=>{const y=t.dataset.y;askConfirm('Se eliminará por completo el año '+y+' con sus cursos, estudiantes, notas y asistencia. No se puede deshacer'+(syncOn()?' y también se borrará de Google Drive y de tus otros dispositivos':'')+'. Antes se guarda una copia local.',()=>{takeSnap('Antes de eliminar el año '+y);if(S.year===y){const o=yearList().filter(z=>z!==y).pop();if(!o)return;setYear(o)}delete S.years[y];save();U.modal=null;render()})},
- syncconnect:()=>authStart(),synccancel:()=>{SY.dev=null;render()},syncnow:()=>syncNow(),syncoff:()=>askConfirm('¿Desconectar la cuenta de Google? Los datos de este dispositivo y el archivo de Drive se conservan.',syncDisconnect),
+ syncconnect:()=>authStart(),synccancel:()=>authCancel(),syncnow:()=>syncNow(),syncforce:()=>syncNow({force:true}),syncmode:t=>{const au=getAu();au.mode=t.dataset.v;putAu();render()},synccopycfg:()=>{const au=getAu();if(!au.cid)return toast('Aún no hay configuración para copiar');copyText(SyncCore.encodeConfig(au),'Código de configuración copiado. Pégalo en tu otro dispositivo.')},syncpastecfg:()=>{U.modal='<h2>Pegar configuración</h2><p class="mut">Pega el código que copiaste desde tu otro dispositivo (empieza por <b>CD-SYNC:</b>).</p><form data-form="synccfg"><textarea class="in" name="code" required style="min-height:110px" placeholder="CD-SYNC:..."></textarea><div style="display:flex;gap:10px;margin-top:10px"><button type="button" class="btn sec" style="flex:1" data-act="closem">Cancelar</button><button class="btn" style="flex:1">Aplicar</button></div></form>';render()},syncclearc:()=>{const sm=getSm();sm.conflicts=[];putSm();render();toast('Lista de conflictos limpiada')},syncoff:()=>askConfirm('¿Desconectar la cuenta de Google? Los datos de este dispositivo y el archivo de Drive se conservan.',syncDisconnect),
  pdf:t=>sharePdf(t.dataset.s),pdfsave:t=>sharePdf(t.dataset.s,true),
 
  tema:t=>{const T=TM();S.settings.tema=Object.assign(T,{id:t.dataset.id,glow:null,scan:null,sq:null});save();applyTheme();render()},
@@ -1141,7 +1163,7 @@ const A={
    U.modal='<h2>Copia guardada en tu Drive</h2><p>Se guardó como documento de Google Docs. Si vuelves a pulsar “Copia en Drive”, se actualiza el mismo documento.</p><a class="btn blk" href="'+esc(url)+'" target="_blank" rel="noopener">Abrir en Drive</a><button class="btn sec blk" style="margin-top:8px" data-act="closem">Cerrar</button>';render()}catch(e){toast('No se pudo guardar la copia: '+(e&&e.message||e))}},
  unew:()=>userForm(null),uedit:t=>userForm(t.dataset.id),
  usw:t=>{const p=PR.list.find(x=>x.id===t.dataset.id);if(!p)return;if(p.pin){U.modal='<h2>PIN de '+esc(pName(p))+'</h2><form data-form="upin" data-id="'+p.id+'"><input class="in" name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN" style="font-size:22px;text-align:center;min-height:56px"><div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn sec" style="flex:1" data-act="closem">Cancelar</button><button class="btn" style="flex:1">Entrar</button></div></form>';render();const i=$('input[name=pin]');if(i)i.focus()}else{persist();gateGo(p.id)}},
- udel:t=>{const id=t.dataset.id,p=PR.list.find(x=>x.id===id);if(!p||id===PID)return;askConfirm('Se borrarán todos los datos de '+pName(p)+' en este dispositivo (cursos, estudiantes, notas, horario, copias y la conexión con Drive). No se puede deshacer. Si usa la sincronización con Drive, los datos siguen en su Drive.',()=>{const sf=pSuf(id);['cuaderno_docente_v1','cuaderno_docente_snaps_v1','cuaderno_docente_auth_v1','cuaderno_docente_sync_v1'].forEach(k=>{try{localStorage.removeItem(k+sf)}catch(e){}});PR.list=PR.list.filter(x=>x.id!==id);if(PR.list.length<2)PR.ask=true;savePR();U.modal=null;toast('Usuario eliminado');render()})},
+ udel:t=>{const id=t.dataset.id,p=PR.list.find(x=>x.id===id);if(!p||id===PID)return;askConfirm('Se borrarán todos los datos de '+pName(p)+' en este dispositivo (cursos, estudiantes, notas, horario, copias y la conexión con Drive). No se puede deshacer. Si usa la sincronización con Drive, los datos siguen en su Drive.',()=>{const sf=pSuf(id);['cuaderno_docente_v1','cuaderno_docente_snaps_v1','cuaderno_docente_auth_v1','cuaderno_docente_sync_v1'].forEach(k=>{stDel(k+sf)});PR.list=PR.list.filter(x=>x.id!==id);if(PR.list.length<2)PR.ask=true;savePR();U.modal=null;toast('Usuario eliminado');render()})},
  delstu:t=>askConfirm('Se eliminará el estudiante y sus notas.',()=>{const id=t.dataset.id;S.students=S.students.filter(s=>s.id!==id);Object.keys(S.grades).forEach(k=>{if(k.endsWith('|'+id))delete S.grades[k]});S.recoveries=S.recoveries.filter(r=>r.sid!==id);save();render()}),
  etab:t=>{U.etab=t.dataset.v;render()},
  atab:t=>{U.atab=t.dataset.v;render()},amode:t=>{U.amode=t.dataset.v;render()},
@@ -1243,7 +1265,7 @@ const t=e.target;const c=t.dataset&&t.dataset.c;if(!c)return;
  if(c==='tfx'){const k=t.dataset.k;S.settings.tema=Object.assign(TM(),{[k]:t.checked?1:0});save();applyTheme();render();return}
  if(c==='pdfopt'){U.pdf[t.dataset.k]=t.checked?1:0;render();return}
  if(c==='pdfobs'){S.settings.pdfObs=t.value;save();return}
- if(c==='auth'){const au=getAu();au[t.dataset.k]=t.value.trim();putAu();return}
+ if(c==='auth'){const au=getAu();au[t.dataset.k]=t.dataset.k==='tag'?SyncCore.cleanSyncTag(t.value):t.value.trim();putAu();return}
  if(c==='syncopt'){const k=t.dataset.k;getSm().opt[k]=k==='every'?+t.value:t.checked;putSm();if(k==='every')render();return}
  if(c==='ordcfg'){S.settings[t.dataset.k]=t.dataset.k==='nap'?+t.value:t.value;save();render();return}
  if(c==='rlopt'){U.rl[t.dataset.k]=t.checked;U.rl.ids=null;U.rl.win=null;render();return}
@@ -1268,6 +1290,7 @@ const t=e.target;const c=t.dataset&&t.dataset.c;if(!c)return;
  if(c==='file'){const f=t.files&&t.files[0];if(!f)return;const r=new FileReader();r.onload=()=>restoreFrom(String(r.result));r.readAsText(f);t.value=''}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.c==='q'){U.q=t.value;const m=$('main');const top=m.scrollTop;render();const n=$('[data-c="q"]');n.focus();n.setSelectionRange(n.value.length,n.value.length);m.scrollTop=top}});
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.form)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));const id=f.dataset.id;
+ if(f.dataset.form==='synccfg'){try{const cfg=SyncCore.decodeConfig(d.code);const au=getAu();au.cid=cfg.cid;au.sec=cfg.sec;au.mode=cfg.mode;if(PID!=='main'&&cfg.tag)au.tag=cfg.tag;putAu();U.modal=null;toast('Configuración aplicada. Ahora pulsa Conectar.');render()}catch(err){toast(err&&err.message?err.message:'Código no válido')}return}
  if(f.dataset.form==='newyear'){const nm=addYear(d.name,{from:d.from,courses:!!d.courses,cats:!!d.cats,students:!!d.students});if(!nm){toast('Ese nombre ya existe o no es válido');return}setYear(nm);toast('Año '+nm+' creado');render();return}
  if(f.dataset.form==='uprof'){const name=(d.name||'').trim();if(!name){toast('Escribe el nombre');return}
   const pin=String(d.pin||'').trim();if(pin&&!/^\d{4,8}$/.test(pin)){toast('El PIN debe tener de 4 a 8 números');return}
@@ -1296,7 +1319,7 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.form)retur
  U.modal=null;save();render()});
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS[v]&&v!==U.view){U.view=v;U.modal=null;render()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){autoCheck('hide');syncAuto('hide')}else syncAuto('open')});
-window.addEventListener('pagehide',()=>autoCheck('hide'));setTimeout(()=>syncAuto('open'),2500);setInterval(()=>{if(document.visibilityState==='visible')syncAuto('tick')},6e4);
+window.addEventListener('pagehide',()=>{autoCheck('hide');if(window.IDBStore)IDBStore.flush()});window.addEventListener('online',()=>{if(syncOn()&&(getSm().dirty||SY.err))syncNow({silent:true})});setInterval(()=>{if(document.visibilityState==='visible')syncAuto('tick')},6e4);
 
 /* ---------- datos de ejemplo ---------- */
 function loadDemo(){const c={id:uid(),name:'10-A',subject:'Química'};S.courses.push(c);U.cid=c.id;
@@ -1309,7 +1332,11 @@ function loadDemo(){const c={id:uid(),name:'10-A',subject:'Química'};S.courses.
  S.settings.asignatura=S.settings.asignatura||'Química';save()}
 
 /* ---------- inicio ---------- */
-if(GATE){G.sel=GATE==='pin'?PID:null;gateShow()}else{load();horAuto();const h0=location.hash.slice(1);if(VIEWS[h0])U.view=h0;render();horTick();setInterval(horTick,20000);autoCheck('start');setInterval(()=>autoCheck(),6e5);initReminder()}
+(async function boot(){
+ if(window.IDBStore){try{await IDBStore.init([KEY,SNAPKEY,AUTHKEY,SYNCKEY,PKEY])}catch(e){}}
+ if(GATE){G.sel=GATE==='pin'?PID:null;gateShow()}
+ else{load();horAuto();const h0=location.hash.slice(1);if(VIEWS[h0])U.view=h0;render();horTick();setInterval(horTick,20000);autoCheck('start');setInterval(()=>autoCheck(),6e5);initReminder();setTimeout(()=>syncAuto('open'),1800)}
+})();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!nat()){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 </script>
 </body>

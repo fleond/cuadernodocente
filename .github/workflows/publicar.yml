@@ -46,6 +46,9 @@ jobs:
       - name: Instalar dependencias
         run: npm install
 
+      - name: Probar motor de sincronización
+        run: npm test
+
       - name: Crear proyecto Android
         run: |
           npx cap add android
@@ -114,7 +117,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p desktop/app
-          cp www/* desktop/app/
+          cp -r www/. desktop/app/
 
       - name: Instalar dependencias
         working-directory: desktop

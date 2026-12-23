@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron');
 const path = require('path');
 const { netRequest } = require('./net');
+const { startLoopbackAuth, cancelLoopbackAuth } = require('./oauth');
 
 if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -20,8 +21,16 @@ function crear() {
 
 ipcMain.handle('net', async (_e, method, url, headers, o) => {
   try { return await netRequest(method, url, headers, o); }
-  catch (err) { return { status: 0, data: String(err && err.message || err) }; }
+  catch (err) { return { status: 0, data: String(err && err.message || err), headers: {} }; }
 });
+ipcMain.handle('oauth-pkce', async (_e, opts) => {
+  return await startLoopbackAuth(
+    opts,
+    url => shell.openExternal(url),
+    () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } }
+  );
+});
+ipcMain.handle('oauth-cancel', () => { cancelLoopbackAuth(); return true; });
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
