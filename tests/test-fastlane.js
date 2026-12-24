@@ -46,6 +46,16 @@ function checkLocale(loc) {
   const fg = pngDims(path.join(dir, 'images', 'featureGraphic.png'));
   assert.strictEqual(fg.w, 1024, loc + '/images/featureGraphic.png ancho debe ser 1024');
   assert.strictEqual(fg.h, 500, loc + '/images/featureGraphic.png alto debe ser 500');
+
+  // Validar capturas en images/phoneScreenshots/ (máximo 8, formato PNG o JPG) y sin capturas sueltas en images/
+  const imgDir = path.join(dir, 'images');
+  const stray = fs.readdirSync(imgDir).filter(f => /\.(png|jpe?g|webp)$/i.test(f) && f !== 'icon.png' && f !== 'featureGraphic.png');
+  assert.strictEqual(stray.length, 0, loc + '/images/ tiene imágenes sueltas fuera de phoneScreenshots/: ' + stray.join(', '));
+  const shotsDir = path.join(imgDir, 'phoneScreenshots');
+  if (fs.existsSync(shotsDir)) {
+    const shots = fs.readdirSync(shotsDir).filter(f => /\.(png|jpe?g)$/i.test(f));
+    assert.ok(shots.length <= 8, loc + '/images/phoneScreenshots excede el máximo de 8 capturas (' + shots.length + ')');
+  }
 }
 
 checkLocale('en-US');
