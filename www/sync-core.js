@@ -217,6 +217,7 @@
         });
       });
       Object.keys(D.layouts || {}).forEach(function (k) { put(P + 'y:' + k, D.layouts[k]); });
+      Object.keys(D.groups || {}).forEach(function (k) { put(P + 'u:' + k, D.groups[k]); });
     });
     (S.labs || []).forEach(function (l) { put('l:' + l.id, l); });
     Object.keys(S.templates || {}).forEach(function (k) { put('p:' + k, S.templates[k]); });
@@ -296,6 +297,7 @@
         D.att[q[0]][q[1]][q[2]] = val;
       }
     } else if (t === 'y') { if (del) delete D.layouts[r]; else D.layouts[r] = val; }
+    else if (t === 'u') { if (del) delete D.groups[r]; else D.groups[r] = val; }
     else if (t === 'p') { if (del) delete S.templates[r]; else S.templates[r] = val; }
     else if (t === 'z') { if (!del) S.settings[r] = val; }
   }
@@ -349,7 +351,7 @@
     const map = {
       c: 'Curso', s: 'Estudiante', k: 'Categoría', a: 'Actividad', g: 'Nota',
       m: 'No entregó', b: 'No presente', x: 'Exención', r: 'Nivelación',
-      h: 'Horario', n: 'Planeación', o: 'Observador', t: 'Asistencia', y: 'Distribución',
+      h: 'Horario', n: 'Planeación', o: 'Observador', t: 'Asistencia', y: 'Distribución', u: 'Grupos',
       l: 'Laboratorio', p: 'Plantilla', z: 'Ajuste'
     };
     return yr + (map[t] || 'Dato');

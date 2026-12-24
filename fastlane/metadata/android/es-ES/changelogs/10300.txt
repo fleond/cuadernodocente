@@ -1,0 +1,3 @@
+- Plano interactivo del salón y laboratorio: toma asistencia (P/A/R/E), califica participación o actividades y registra anotaciones rápidas del observador tocando cada puesto.
+- Generador de grupos (aleatorios, equilibrados por promedio, por puestos o por mesas), intercambio de integrantes, aplicar equipos al plano y calificación por equipo.
+- Vista invertida (perspectiva del docente), PDF imprimible del plano y de equipos, y sincronización de grupos con Google Drive.

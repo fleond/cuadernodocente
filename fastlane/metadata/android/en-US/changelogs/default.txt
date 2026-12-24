@@ -1,2 +1,3 @@
-- New Conduct & Behavior Observer: log positive recognitions, classroom warnings, and follow-up commitments per student or group with 1-tap quick entries.
-- Integrated into student PDF reports, standalone Observer Sheet PDF with signature lines, guardian alerts, and Google Drive sync.
+- Interactive classroom & lab seating chart: take attendance (P/A/R/E), grade participation or activities, and log 1-tap conduct notes directly from each seat.
+- Team generator (random, grade-balanced, by adjacent seats, or by lab tables), member swap, apply teams to seating chart, and team grading.
+- Flipped teacher perspective, printable seating chart & team PDFs, and Google Drive sync for saved groups.
