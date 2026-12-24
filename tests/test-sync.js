@@ -10,7 +10,7 @@ function yEmpty() {
   return {
     courses: [], students: [], categories: {}, activities: [], grades: {},
     recoveries: [], att: {}, missing: {}, absent: {}, exempt: {},
-    avisos: [], layouts: {}, sched: [], plan: [], obs: []
+    avisos: [], layouts: {}, groups: {}, sched: [], plan: [], obs: []
   };
 }
 
@@ -126,10 +126,13 @@ async function run() {
   s1.years['2026'].grades['a1|s1'] = 4.5;
   s1.years['2026'].att['c1'] = { '2026-03-10': { s1: { s: 'P', uni: false } } };
   s1.years['2026'].obs.push({ id: 'o1', cid: 'c1', sid: 's1', date: '2026-03-10', ts: 1000, type: 'pos', cat: 'part', note: 'Gran aporte', act: '', ack: false });
+  s1.years['2026'].groups['c1'] = { ts: 2000, mode: 'size', strat: 'bal', teams: [['s1']] };
   const flat = SyncCore.flattenState(s1);
   assert.ok('z:pdfObs' in flat, 'pdfObs debe sincronizarse');
   assert.ok('2026§o:o1' in flat, 'obs debe sincronizarse');
+  assert.ok('2026§u:c1' in flat, 'groups debe sincronizarse');
   assert.strictEqual(SyncCore.describeKey('2026§o:o1'), '2026 · Observador');
+  assert.strictEqual(SyncCore.describeKey('2026§u:c1'), '2026 · Grupos');
   const s2 = makeState();
   s2.settings.pdfObs = '';
   Object.keys(flat).forEach(k => SyncCore.applyItem(s2, k, JSON.parse(flat[k]), false, { yEmpty }));
@@ -137,6 +140,7 @@ async function run() {
   assert.strictEqual(s2.settings.pdfObs, 'Buen desempeño');
   assert.strictEqual(s2.years['2026'].obs.length, 1);
   assert.strictEqual(s2.years['2026'].obs[0].note, 'Gran aporte');
+  assert.deepStrictEqual(s2.years['2026'].groups['c1'].teams, [['s1']]);
 
   // 4. Actualización legacy v1 -> v2
   const v1 = { v: 1, at: 1000, items: { 'c:c1': [1000, { id: 'c1', name: '9-A' }] } };
