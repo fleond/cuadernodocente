@@ -10,7 +10,7 @@ function yEmpty() {
   return {
     courses: [], students: [], categories: {}, activities: [], grades: {},
     recoveries: [], att: {}, missing: {}, absent: {}, exempt: {},
-    avisos: [], layouts: {}, sched: [], plan: []
+    avisos: [], layouts: {}, sched: [], plan: [], obs: []
   };
 }
 
@@ -125,13 +125,18 @@ async function run() {
   s1.years['2026'].students.push({ id: 's1', courseId: 'c1', name: 'Ana María' });
   s1.years['2026'].grades['a1|s1'] = 4.5;
   s1.years['2026'].att['c1'] = { '2026-03-10': { s1: { s: 'P', uni: false } } };
+  s1.years['2026'].obs.push({ id: 'o1', cid: 'c1', sid: 's1', date: '2026-03-10', ts: 1000, type: 'pos', cat: 'part', note: 'Gran aporte', act: '', ack: false });
   const flat = SyncCore.flattenState(s1);
   assert.ok('z:pdfObs' in flat, 'pdfObs debe sincronizarse');
+  assert.ok('2026§o:o1' in flat, 'obs debe sincronizarse');
+  assert.strictEqual(SyncCore.describeKey('2026§o:o1'), '2026 · Observador');
   const s2 = makeState();
   s2.settings.pdfObs = '';
   Object.keys(flat).forEach(k => SyncCore.applyItem(s2, k, JSON.parse(flat[k]), false, { yEmpty }));
   assert.strictEqual(s2.years['2026'].grades['a1|s1'], 4.5);
   assert.strictEqual(s2.settings.pdfObs, 'Buen desempeño');
+  assert.strictEqual(s2.years['2026'].obs.length, 1);
+  assert.strictEqual(s2.years['2026'].obs[0].note, 'Gran aporte');
 
   // 4. Actualización legacy v1 -> v2
   const v1 = { v: 1, at: 1000, items: { 'c:c1': [1000, { id: 'c1', name: '9-A' }] } };
@@ -235,7 +240,15 @@ async function run() {
   assert.strictEqual(stateDup.years['2026'].grades['a1|s2'], 3.9);
   assert.strictEqual(driveDup.counts().trashes, 1, 'Debe enviar el duplicado a la papelera');
 
-  console.log('Pruebas de SyncCore OK (8/8 suites)');
+  // 9. Validación de sintaxis del bloque <script> principal en www/index.html
+  const fs = require('fs');
+  const path = require('path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'www', 'index.html'), 'utf8');
+  const m = html.match(/<script>\s*([\s\S]*?)<\/script>/);
+  assert.ok(m && m[1].length > 1000, 'No se encontró el script principal de www/index.html');
+  new Function(m[1]);
+
+  console.log('Pruebas de SyncCore y sintaxis de index.html OK (9/9 suites)');
 }
 
 run().catch(e => {

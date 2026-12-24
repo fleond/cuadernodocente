@@ -1,0 +1,2 @@
+- New Conduct & Behavior Observer: log positive recognitions, classroom warnings, and follow-up commitments per student or group with 1-tap quick entries.
+- Integrated into student PDF reports, standalone Observer Sheet PDF with signature lines, guardian alerts, and Google Drive sync.

@@ -1,0 +1,2 @@
+- Nuevo Observador de convivencia: anotaciones positivas, llamados de atención y seguimientos/compromisos por estudiante o grupo, con registro rápido de 1 toque.
+- Integración del observador en el informe PDF del estudiante, Hoja del Observador en PDF con firmas, avisos a acudientes y sincronización con Google Drive.
