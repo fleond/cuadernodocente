@@ -1,3 +1,2 @@
-- Preparación para IzzyOnDroid/F-Droid: metadatos Fastlane, versionCode determinista y APK sin bloque de dependencias propietario.
-- Sincronización Google Drive mejorada: OAuth 2.0 + PKCE en navegador (sin Play Services), reloj lógico, control de concurrencia y almacenamiento IndexedDB.
-- Corrección de exportación de informes PDF y plugins nativos en Android (Capacitor 6).
+- Nuevo Observador de convivencia: anotaciones positivas, llamados de atención y seguimientos/compromisos por estudiante o grupo, con registro rápido de 1 toque.
+- Integración del observador en el informe PDF del estudiante, Hoja del Observador en PDF con firmas, avisos a acudientes y sincronización con Google Drive.

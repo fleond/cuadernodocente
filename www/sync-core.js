@@ -208,6 +208,7 @@
       (D.recoveries || []).forEach(function (r) { put(P + 'r:' + r.id, r); });
       (D.sched || []).forEach(function (b) { put(P + 'h:' + b.id, b); });
       (D.plan || []).forEach(function (q) { put(P + 'n:' + q.id, q); });
+      (D.obs || []).forEach(function (o) { put(P + 'o:' + o.id, o); });
       Object.keys(D.att || {}).forEach(function (cid) {
         Object.keys(D.att[cid] || {}).forEach(function (dt) {
           Object.keys(D.att[cid][dt] || {}).forEach(function (sid) {
@@ -274,6 +275,7 @@
     else if (t === 'r') up(D.recoveries, r);
     else if (t === 'h') up(D.sched, r);
     else if (t === 'n') up(D.plan, r);
+    else if (t === 'o') up(D.obs, r);
     else if (t === 'l') { up(S.labs, r); if (!del && labFix) labFix(val); }
     else if (t === 'k') {
       const q = r.split('|');
@@ -347,7 +349,7 @@
     const map = {
       c: 'Curso', s: 'Estudiante', k: 'Categoría', a: 'Actividad', g: 'Nota',
       m: 'No entregó', b: 'No presente', x: 'Exención', r: 'Nivelación',
-      h: 'Horario', n: 'Planeación', t: 'Asistencia', y: 'Distribución',
+      h: 'Horario', n: 'Planeación', o: 'Observador', t: 'Asistencia', y: 'Distribución',
       l: 'Laboratorio', p: 'Plantilla', z: 'Ajuste'
     };
     return yr + (map[t] || 'Dato');
