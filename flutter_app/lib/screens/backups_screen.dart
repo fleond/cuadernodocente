@@ -102,6 +102,29 @@ class BackupsScreen extends StatelessWidget {
                         label: const Text('Enviar / guardar archivo .json'),
                       ),
                       const SizedBox(height: 8),
+                      FilledButton.icon(
+                        onPressed: () async {
+                          try {
+                            final msg = await ctrl.pickAndImportBackupFile();
+                            if (msg != null && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(msg)),
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Error al importar: $e'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.folder_open_outlined),
+                        label: const Text('Importar archivo .json'),
+                      ),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(

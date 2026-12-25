@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:file_selector/file_selector.dart' as fs;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -57,6 +58,28 @@ class PdfService {
       await file.writeAsBytes(bytes, flush: true);
       await Share.shareXFiles([XFile(file.path)], subject: title, text: title);
       return file.path;
+    }
+
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      try {
+        final loc = await fs.getSaveLocation(
+          suggestedName: finalName,
+          acceptedTypeGroups: const [
+            fs.XTypeGroup(label: 'Documento PDF', extensions: ['pdf']),
+          ],
+        );
+        if (loc != null && loc.path.isNotEmpty) {
+          final target = loc.path.toLowerCase().endsWith('.pdf')
+              ? loc.path
+              : '${loc.path}.pdf';
+          final file = File(target);
+          await file.writeAsBytes(bytes, flush: true);
+          try {
+            await launchUrl(Uri.file(file.path));
+          } catch (_) {}
+          return file.path;
+        }
+      } catch (_) {}
     }
 
     final docs = await getApplicationDocumentsDirectory();

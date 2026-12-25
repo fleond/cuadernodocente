@@ -627,6 +627,28 @@ class _StudentsScreenState extends State<StudentsScreen> {
               style: TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  try {
+                    final raw = await ctrl.pickStudentsTextFile();
+                    if (raw != null && raw.trim().isNotEmpty) {
+                      tc.text = raw;
+                    }
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        SnackBar(content: Text('No se pudo leer el archivo: $e')),
+                      );
+                    }
+                  }
+                },
+                icon: const Icon(Icons.upload_file_outlined, size: 18),
+                label: const Text('Cargar archivo (.csv / .txt)'),
+              ),
+            ),
+            const SizedBox(height: 8),
             TextField(
               controller: tc,
               maxLines: 8,

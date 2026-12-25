@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cuaderno_docente_flutter/data/demo_data.dart';
 import 'package:cuaderno_docente_flutter/main.dart';
@@ -406,5 +407,25 @@ void main() {
     await tester.tap(find.text('Laboratorio'));
     await tester.pumpAndSettle();
     expect(find.text('Mesa 1'), findsOneWidget);
+
+    // Búsqueda global desde el AppBar
+    await tester.tap(find.byTooltip('Buscar en todo el año'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Ana');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Estudiantes ('), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Pantalla Acerca de desde Más
+    await tester.tap(find.text('Más').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Acerca de y diagnóstico'),
+      200,
+    );
+    await tester.tap(find.text('Acerca de y diagnóstico'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Versión 2.0.0'), findsOneWidget);
   });
 }

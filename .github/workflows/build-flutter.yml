@@ -4,10 +4,24 @@ on:
   push:
     branches: ['exp/flutter-prototype']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión semántica a compilar (ej. 2.0.0)'
+        required: false
+        default: '2.0.0'
+      production:
+        description: 'Usar ID de producción (io.github.fleond.cuadernodocente)'
+        type: boolean
+        required: false
+        default: false
+
+env:
+  APP_VERSION: ${{ github.event.inputs.version || '2.0.0' }}
+  IS_PROD: ${{ github.event.inputs.production == true && 'true' || 'false' }}
 
 jobs:
   android:
-    name: Flutter Android (APK + Pruebas)
+    name: Flutter Android (APK + Firma + Pruebas)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,31 +36,63 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generar plataforma Android (sin tocar lib/ ni pubspec.yaml)
+      - name: Generar plataforma Android e íconos nativos
         working-directory: flutter_app
         run: |
           flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=android .
           rm -f test/widget_test.dart
-          sed -i 's/android:label="[^"]*"/android:label="Cuaderno Flutter"/' android/app/src/main/AndroidManifest.xml
+          flutter pub get
+          dart run flutter_launcher_icons -f flutter_launcher_icons-android.yaml
 
-      - name: Instalar paquetes, analizar y ejecutar pruebas
+      - name: Configurar firma, permisos Android y limpieza IzzyOnDroid
+        working-directory: flutter_app
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+          PROD_FLAG=""
+          if [ "$IS_PROD" = "true" ]; then
+            PROD_FLAG="--production"
+          fi
+          python3 ../scripts/patch_flutter_android.py "$APP_VERSION" --app-dir . $PROD_FLAG
+
+      - name: Analizar código y ejecutar pruebas Dart/Widget
         working-directory: flutter_app
         run: |
-          flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
 
       - name: Compilar APKs (ARM64 optimizado y universal)
         working-directory: flutter_app
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release --split-per-abi
           flutter build apk --release
           mkdir -p dist-apk
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist-apk/Cuaderno-Flutter-arm64.apk
-          cp build/app/outputs/flutter-apk/app-release.apk dist-apk/Cuaderno-Flutter-universal.apk
+          PREFIX="Cuaderno-Flutter"
+          if [ "$IS_PROD" = "true" ]; then PREFIX="Cuaderno-del-docente"; fi
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist-apk/${PREFIX}-${APP_VERSION}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist-apk/${PREFIX}-${APP_VERSION}-universal.apk"
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner 2>/dev/null | tail -1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            for f in dist-apk/*.apk; do
+              echo "== Firma de $f =="
+              "$APKSIGNER" verify --print-certs "$f" | grep -iE "SHA-256|Verifies" || true
+            done
+          fi
           ls -lh dist-apk/
 
-      - name: Subir APKs de prueba
+      - name: Subir APKs
         uses: actions/upload-artifact@v4
         with:
           name: cuaderno-flutter-android-apk
@@ -54,7 +100,7 @@ jobs:
           if-no-files-found: error
 
   windows:
-    name: Flutter Windows (.zip)
+    name: Flutter Windows (Instalador .exe + .zip)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,25 +110,47 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generar plataforma Windows y compilar
+      - name: Generar plataforma Windows, ícono .ico y compilar
         working-directory: flutter_app
         shell: pwsh
         run: |
           flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=windows .
           Remove-Item -Force -ErrorAction SilentlyContinue test/widget_test.dart
+          $mainCpp = "windows/runner/main.cpp"
+          if (Test-Path $mainCpp) {
+            (Get-Content $mainCpp -Raw) -replace 'L"cuaderno_docente_flutter"', 'L"Cuaderno del docente"' | Set-Content $mainCpp -NoNewline
+          }
           flutter pub get
+          dart run flutter_launcher_icons -f flutter_launcher_icons-windows.yaml
           flutter build windows --release
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Cuaderno-Flutter-windows-x64.zip -Force
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          $prefix = if ($env:IS_PROD -eq "true") { "Cuaderno-del-docente" } else { "Cuaderno-Flutter" }
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist-win/${prefix}-${env:APP_VERSION}-windows-x64-portable.zip" -Force
 
-      - name: Subir ejecutable de Windows
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          } elseif ($iscc) {
+            $iscc = $iscc.Source
+          }
+          if ($iscc) {
+            & $iscc "..\scripts\windows_installer.iss" `
+              "/DMyAppVersion=$env:APP_VERSION" `
+              "/DOutputBase=${prefix}-${env:APP_VERSION}-windows-x64-Setup"
+          } else {
+            Write-Warning "Inno Setup no disponible; se sube únicamente el .zip portable."
+          }
+          Get-ChildItem dist-win
+
+      - name: Subir paquetes de Windows
         uses: actions/upload-artifact@v4
         with:
           name: cuaderno-flutter-windows
-          path: flutter_app/Cuaderno-Flutter-windows-x64.zip
+          path: flutter_app/dist-win/*
           if-no-files-found: error
 
   linux:
-    name: Flutter Linux (.tar.gz)
+    name: Flutter Linux (.tar.gz + .desktop)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -97,19 +165,66 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generar plataforma Linux y compilar
+      - name: Generar plataforma Linux, compilar y empaquetar
         working-directory: flutter_app
         run: |
           flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=linux .
           rm -f test/widget_test.dart
+          if [ -f linux/runner/my_application.cc ]; then
+            sed -i 's/"cuaderno_docente_flutter"/"Cuaderno del docente"/g' linux/runner/my_application.cc
+          fi
           flutter pub get
           flutter build linux --release
-          tar -czf Cuaderno-Flutter-linux-x64.tar.gz -C build/linux/x64/release/bundle .
-          ls -lh Cuaderno-Flutter-linux-x64.tar.gz
+          PREFIX="Cuaderno-Flutter"
+          if [ "$IS_PROD" = "true" ]; then PREFIX="Cuaderno-del-docente"; fi
+          mkdir -p dist-linux
+          bash ../scripts/package_linux_flutter.sh \
+            build/linux/x64/release/bundle \
+            ../resources/icon.png \
+            "dist-linux/${PREFIX}-${APP_VERSION}-linux-x64.tar.gz" \
+            "Cuaderno del docente"
 
       - name: Subir paquete de Linux
         uses: actions/upload-artifact@v4
         with:
           name: cuaderno-flutter-linux
-          path: flutter_app/Cuaderno-Flutter-linux-x64.tar.gz
+          path: flutter_app/dist-linux/*.tar.gz
+          if-no-files-found: error
+
+  checksums:
+    name: Sumas de verificación SHA-256
+    needs: [android, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: salida
+          merge-multiple: true
+
+      - name: Calcular SHA256SUMS.txt y resumen
+        working-directory: salida
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          {
+            echo "### Paquetes compilados (Flutter v${APP_VERSION})"
+            echo ""
+            echo "| Archivo | Tamaño |"
+            echo "| --- | ---: |"
+            for f in *; do
+              [ "$f" = "SHA256SUMS.txt" ] && continue
+              sz=$(du -h "$f" | cut -f1)
+              echo "| \`$f\` | $sz |"
+            done
+            echo ""
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS.txt
+
+      - name: Subir SHA256SUMS.txt
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuaderno-flutter-checksums
+          path: salida/SHA256SUMS.txt
           if-no-files-found: error

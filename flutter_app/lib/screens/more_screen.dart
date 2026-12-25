@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
+import 'about_screen.dart';
 import 'appearance_screen.dart';
 import 'backups_screen.dart';
 import 'categories_screen.dart';
@@ -170,6 +171,14 @@ class MoreScreen extends StatelessWidget {
                 'Ajustes',
                 'Docente, nota mínima, periodos, prefijo y reglas',
                 () => SettingsScreen(ctrl: ctrl),
+              ),
+              const Divider(height: 1),
+              _item(
+                context,
+                Icons.info_outline,
+                'Acerca de y diagnóstico',
+                'Versión ${AboutScreen.appVersion} · GPL-3.0 · Resumen de datos',
+                () => AboutScreen(ctrl: ctrl),
               ),
             ],
           ),

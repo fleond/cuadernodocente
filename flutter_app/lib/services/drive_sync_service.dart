@@ -688,20 +688,52 @@ class DriveSyncService {
 
     try {
       await launchUrl(authUri, mode: LaunchMode.externalApplication);
-      final req = await server.first.timeout(const Duration(minutes: 4));
-      final code = req.uri.queryParameters['code'];
-      final st = req.uri.queryParameters['state'];
-      final err = req.uri.queryParameters['error'];
 
-      req.response
-        ..statusCode = HttpStatus.ok
-        ..headers.contentType = ContentType.html
-        ..write(
-          '<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;padding:40px">'
-          '<h2>${code != null ? "Autorización completada" : "Autorización cancelada"}</h2>'
-          '<p>Ya puedes volver a Cuaderno del docente.</p></body>',
-        );
-      await req.response.close();
+      String? code;
+      String? st;
+      String? err;
+      final deadline = DateTime.now().add(const Duration(minutes: 4));
+
+      await for (final req in server.timeout(const Duration(minutes: 4))) {
+        if (DateTime.now().isAfter(deadline)) {
+          req.response.statusCode = HttpStatus.requestTimeout;
+          await req.response.close();
+          break;
+        }
+        if (req.uri.path != '/callback') {
+          req.response.statusCode = HttpStatus.notFound;
+          await req.response.close();
+          continue;
+        }
+        code = req.uri.queryParameters['code'];
+        st = req.uri.queryParameters['state'];
+        err = req.uri.queryParameters['error'];
+
+        final ok = code != null && err == null && st == stateTok;
+        final deepLinkScript = Platform.isAndroid
+            ? "<script>setTimeout(function(){location.href='cuadernodocente://oauth-done';},250);</script>"
+            : '';
+        final backBtn = Platform.isAndroid
+            ? '<a href="cuadernodocente://oauth-done" style="display:inline-block;margin-top:14px;padding:12px 22px;background:#0B6B55;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">Volver a la app</a>'
+            : '';
+        req.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.html
+          ..write(
+            '<!doctype html><html lang="es"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>${ok ? "Cuenta conectada" : "Autorización cancelada"}</title>'
+            '$deepLinkScript</head>'
+            '<body style="font-family:system-ui,sans-serif;background:#F5F6F2;color:#17302A;text-align:center;padding:48px 20px">'
+            '<div style="background:#fff;border:1px solid #DDE3DE;border-radius:16px;padding:28px 20px;max-width:400px;margin:0 auto">'
+            '<h2 style="margin:0 0 10px;color:${ok ? "#0B6B55" : "#A12A2A"}">'
+            '${ok ? "¡Cuenta conectada!" : "Autorización cancelada"}</h2>'
+            '<p style="color:#4F625C;line-height:1.5">Ya puedes volver a Cuaderno del docente.</p>'
+            '$backBtn</div></body></html>',
+          );
+        await req.response.close();
+        break;
+      }
 
       if (err != null) throw Exception('Google canceló la autorización: $err');
       if (code == null || st != stateTok) {

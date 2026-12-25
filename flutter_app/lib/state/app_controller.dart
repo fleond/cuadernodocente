@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
+import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -536,6 +537,24 @@ class AppController extends ChangeNotifier {
           subject: 'Copia de seguridad Cuaderno del docente');
       return f.path;
     }
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      try {
+        final loc = await fs.getSaveLocation(
+          suggestedName: name,
+          acceptedTypeGroups: const [
+            fs.XTypeGroup(label: 'Copia JSON', extensions: ['json']),
+          ],
+        );
+        if (loc != null && loc.path.isNotEmpty) {
+          final target = loc.path.toLowerCase().endsWith('.json')
+              ? loc.path
+              : '${loc.path}.json';
+          final f = File(target);
+          await f.writeAsString(json, flush: true);
+          return f.path;
+        }
+      } catch (_) {}
+    }
     final docs = await getApplicationDocumentsDirectory();
     final outDir =
         Directory('${docs.path}${Platform.pathSeparator}CuadernoDocente');
@@ -543,6 +562,40 @@ class AppController extends ChangeNotifier {
     final f = File('${outDir.path}${Platform.pathSeparator}$name');
     await f.writeAsString(json, flush: true);
     return f.path;
+  }
+
+  Future<String?> pickAndImportBackupFile() async {
+    final file = await fs.openFile(
+      acceptedTypeGroups: Platform.isAndroid
+          ? const []
+          : const [
+              fs.XTypeGroup(
+                label: 'Copias de seguridad JSON',
+                extensions: ['json'],
+                mimeTypes: ['application/json', 'text/plain'],
+              ),
+            ],
+    );
+    if (file == null) return null;
+    final content = await file.readAsString();
+    takeSnapshot('Antes de importar archivo');
+    return importBackupJson(content);
+  }
+
+  Future<String?> pickStudentsTextFile() async {
+    final file = await fs.openFile(
+      acceptedTypeGroups: Platform.isAndroid
+          ? const []
+          : const [
+              fs.XTypeGroup(
+                label: 'Listas CSV o texto',
+                extensions: ['csv', 'txt', 'tsv'],
+                mimeTypes: ['text/csv', 'text/plain'],
+              ),
+            ],
+    );
+    if (file == null) return null;
+    return file.readAsString();
   }
 
   void wipeAllData() {

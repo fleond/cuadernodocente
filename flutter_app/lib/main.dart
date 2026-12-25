@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'screens/attendance_screen.dart';
+import 'screens/global_search_screen.dart';
 import 'screens/grades_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/more_screen.dart';
@@ -162,6 +163,18 @@ class _CuadernoFlutterAppState extends State<CuadernoFlutterApp> {
                                 ),
                               ),
                         actions: [
+                          IconButton(
+                            tooltip: 'Buscar en todo el año',
+                            icon: const Icon(Icons.search),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => GlobalSearchScreen(
+                                  ctrl: _ctrl,
+                                  onJumpTab: (i) => setState(() => _tab = i),
+                                ),
+                              ),
+                            ),
+                          ),
                           if (_ctrl.syncAuth.isConnected)
                             IconButton(
                               tooltip: _ctrl.syncMeta.dirty
