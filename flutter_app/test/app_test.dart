@@ -5,6 +5,8 @@ import 'package:cuaderno_docente_flutter/data/demo_data.dart';
 import 'package:cuaderno_docente_flutter/main.dart';
 import 'package:cuaderno_docente_flutter/models/models.dart';
 import 'package:cuaderno_docente_flutter/services/grade_calculator.dart';
+import 'package:cuaderno_docente_flutter/services/notice_service.dart';
+import 'package:cuaderno_docente_flutter/services/pdf_service.dart';
 import 'package:cuaderno_docente_flutter/state/app_controller.dart';
 
 void main() {
@@ -244,14 +246,90 @@ void main() {
     expect(ctrl.currentGroups!.teams.length, 2); // 12 estudiantes en mesas de 6
   });
 
+  test('Horario sin cruces, planeación vinculada a notas, avisos y PDFs nativos',
+      () async {
+    final ctrl = AppController();
+    final course = ctrl.currentCourse!;
+    final stu = ctrl.currentStudents.first;
+
+    // Horario: detectar cruce con bloque de lunes 07:00-08:50
+    final overlapErr = ctrl.saveScheduleBlocks(
+      days: [1],
+      start: '08:00',
+      end: '09:00',
+      courseId: course.id,
+    );
+    expect(overlapErr, isNotNull);
+    expect(ctrl.weeklyScheduleMinutes(), greaterThan(0));
+
+    // Planeación vinculada a Notas
+    final beforeActs = ctrl.yearData.activities.length;
+    ctrl.addPlanItems(
+      courseIds: [course.id],
+      title: 'Taller de estequiometría',
+      kind: 'actividad',
+      date: '2026-10-15',
+      createGradedActivity: true,
+    );
+    expect(ctrl.yearData.activities.length, beforeActs + 1);
+
+    // Avisos automáticos y plantilla rellenada
+    ctrl.setAttendanceStatus(stu.id, 'A', dateIso: '2026-10-15');
+    expect(ctrl.pendingNotices, isNotEmpty);
+    final msg = NoticeService.fillTemplate(
+      state: ctrl.state,
+      template: NoticeService.templateText(ctrl.state, 'notas'),
+      student: stu,
+      course: course,
+      period: ctrl.period,
+    );
+    expect(msg, contains(stu.name));
+    expect(msg, contains(course.name));
+
+    // Generación real de los 5 PDFs nativos (cabecera %PDF-)
+    final pdf1 = await PdfService.buildStudentReportPdf(
+      state: ctrl.state,
+      student: stu,
+      course: course,
+      period: ctrl.period,
+    );
+    final pdf2 = await PdfService.buildObserverPdf(
+      state: ctrl.state,
+      course: course,
+      student: stu,
+    );
+    final pdf3 = await PdfService.buildSeatingPdf(
+      state: ctrl.state,
+      course: course,
+      layout: ctrl.salonLayout(),
+      flipped: true,
+    );
+    final pdf4 = await PdfService.buildGroupsPdf(
+      state: ctrl.state,
+      course: course,
+      groups: ctrl.currentGroups!,
+      period: ctrl.period,
+    );
+    final pdf5 = await PdfService.buildPlannerPdf(
+      state: ctrl.state,
+      title: 'Planeación 2026',
+      items: ctrl.yearData.plan,
+    );
+    for (final bytes in [pdf1, pdf2, pdf3, pdf4, pdf5]) {
+      expect(bytes.length, greaterThan(500));
+      expect(utf8.decode(bytes.sublist(0, 5)), '%PDF-');
+    }
+  });
+
   testWidgets('Renderiza Fase 2: Notas/Planilla, Asistencia Resumen y Plano Laboratorio',
       (tester) async {
     final ctrl = AppController();
     await tester.pumpWidget(CuadernoFlutterApp(controller: ctrl));
     await tester.pumpAndSettle();
 
-    expect(find.text('Nivelaciones'), findsOneWidget);
-    expect(find.text('Ruleta'), findsOneWidget);
+    expect(find.text('Horario'), findsOneWidget);
+    expect(find.text('Planeación'), findsOneWidget);
+    expect(find.text('Informes PDF'), findsOneWidget);
 
     await tester.tap(find.text('Notas').last);
     await tester.pumpAndSettle();

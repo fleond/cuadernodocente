@@ -146,5 +146,57 @@ AppState buildDemoState() {
     ],
   );
 
+  y.sched.addAll([
+    ScheduleBlock(
+      id: 'hb_1',
+      day: 1,
+      start: '07:00',
+      end: '08:50',
+      courseId: course.id,
+      subject: 'Química',
+      room: 'Salón 204',
+    ),
+    ScheduleBlock(
+      id: 'hb_2',
+      day: 3,
+      start: '09:15',
+      end: '11:05',
+      courseId: course.id,
+      subject: 'Laboratorio de Química',
+      room: 'Laboratorio A',
+    ),
+    ScheduleBlock(
+      id: 'hb_3',
+      day: 5,
+      start: '11:10',
+      end: '12:05',
+      courseId: course.id,
+      subject: 'Química',
+      room: 'Salón 204',
+    ),
+  ]);
+
+  final next2 = GradeCalculator.todayIso(now.add(const Duration(days: 2)));
+  y.plan.addAll([
+    PlanItem(
+      id: 'pl_1',
+      courseId: course.id,
+      title: 'Práctica de titulación ácido-base',
+      kind: 'actividad',
+      date: today,
+      desc: 'Trabajo en equipos por mesas en Laboratorio A.',
+      created: DateTime.now().millisecondsSinceEpoch - 2000,
+    ),
+    PlanItem(
+      id: 'pl_2',
+      courseId: course.id,
+      title: 'Quiz de balanceo de ecuaciones',
+      kind: 'evaluacion',
+      date: next2,
+      desc: 'Evaluación individual de 20 minutos.',
+      created: DateTime.now().millisecondsSinceEpoch - 1000,
+    ),
+  ]);
+
   return state;
 }

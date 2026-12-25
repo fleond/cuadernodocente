@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import '../services/grade_calculator.dart';
 import '../state/app_controller.dart';
 import 'observer_screen.dart';
+import 'planner_screen.dart';
 import 'recoveries_screen.dart';
+import 'reports_screen.dart';
 import 'roulette_screen.dart';
+import 'schedule_screen.dart';
 import 'students_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -68,10 +71,60 @@ class HomeScreen extends StatelessWidget {
       ctrl.selectedDate,
     );
     final obsCount = ctrl.observationsForCurrentCourse().length;
+    final pendingNotices = ctrl.pendingNotices;
+    final curClass = ctrl.currentOrNextClass();
+    final courseNames = {for (final c in ctrl.yearData.courses) c.id: c.name};
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        if (pendingNotices.isNotEmpty)
+          Card(
+            color: const Color(0xFFFEF3C7),
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              dense: true,
+              leading: const Icon(
+                Icons.notifications_active_outlined,
+                color: Color(0xFF8A4B00),
+              ),
+              title: Text(
+                '${pendingNotices.length} aviso(s) listos para enviar a acudientes',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF8A4B00),
+                ),
+              ),
+              trailing: const Icon(Icons.chevron_right, color: Color(0xFF8A4B00)),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ReportsScreen(ctrl: ctrl, initialTab: 'av'),
+                ),
+              ),
+            ),
+          ),
+        if (curClass != null)
+          Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.schedule, color: cs.primary),
+              title: Text(
+                '${curClass.isNow ? "Clase en curso" : "Siguiente clase"}: ${courseNames[curClass.block.courseId] ?? "Curso"}',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              subtitle: Text(
+                '${curClass.block.start}–${curClass.block.end}${curClass.block.room.isNotEmpty ? " · ${curClass.block.room}" : ""}',
+              ),
+              trailing: TextButton(
+                onPressed: () {
+                  ctrl.selectCourse(curClass.block.courseId);
+                  onNavigateTab(2);
+                },
+                child: const Text('Lista'),
+              ),
+            ),
+          ),
         Text(
           'Año ${ctrl.state.year} · Periodo ${ctrl.period}',
           style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
@@ -219,6 +272,30 @@ class HomeScreen extends StatelessWidget {
           crossAxisSpacing: 8,
           childAspectRatio: 2.3,
           children: [
+            _QuickCard(
+              icon: Icons.schedule_outlined,
+              label: 'Horario',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      ScheduleScreen(ctrl: ctrl, onJumpTab: onNavigateTab),
+                ),
+              ),
+            ),
+            _QuickCard(
+              icon: Icons.event_note_outlined,
+              label: 'Planeación',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => PlannerScreen(ctrl: ctrl)),
+              ),
+            ),
+            _QuickCard(
+              icon: Icons.picture_as_pdf_outlined,
+              label: 'Informes PDF',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => ReportsScreen(ctrl: ctrl)),
+              ),
+            ),
             _QuickCard(
               icon: Icons.event_seat_outlined,
               label: 'Plano y lab.',

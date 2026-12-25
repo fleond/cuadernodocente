@@ -502,6 +502,209 @@ class LabConfig {
       };
 }
 
+class ScheduleBlock {
+  final String id;
+  final int day; // 1=Lun .. 6=Sáb
+  final String start; // HH:mm
+  final String end; // HH:mm
+  final String courseId;
+  final String subject;
+  final String room;
+
+  const ScheduleBlock({
+    required this.id,
+    required this.day,
+    required this.start,
+    required this.end,
+    required this.courseId,
+    this.subject = '',
+    this.room = '',
+  });
+
+  ScheduleBlock copyWith({
+    int? day,
+    String? start,
+    String? end,
+    String? courseId,
+    String? subject,
+    String? room,
+  }) =>
+      ScheduleBlock(
+        id: id,
+        day: day ?? this.day,
+        start: start ?? this.start,
+        end: end ?? this.end,
+        courseId: courseId ?? this.courseId,
+        subject: subject ?? this.subject,
+        room: room ?? this.room,
+      );
+
+  factory ScheduleBlock.fromJson(Map<String, dynamic> j) => ScheduleBlock(
+        id: (j['id'] ?? genUid()).toString(),
+        day: (j['day'] is num) ? (j['day'] as num).toInt().clamp(1, 6) : 1,
+        start: (j['s'] ?? '07:00').toString(),
+        end: (j['e'] ?? '07:55').toString(),
+        courseId: (j['cid'] ?? '').toString(),
+        subject: (j['subj'] ?? '').toString(),
+        room: (j['room'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'day': day,
+        's': start,
+        'e': end,
+        'cid': courseId,
+        'subj': subject,
+        'room': room,
+      };
+}
+
+class PlanItem {
+  final String id;
+  final String courseId;
+  final String title;
+  final String kind; // clase, actividad, evaluacion, tarea, otro
+  final String date;
+  final String desc;
+  final String link;
+  final bool done;
+  final String actId;
+  final int created;
+
+  const PlanItem({
+    required this.id,
+    required this.courseId,
+    required this.title,
+    this.kind = 'clase',
+    this.date = '',
+    this.desc = '',
+    this.link = '',
+    this.done = false,
+    this.actId = '',
+    this.created = 0,
+  });
+
+  PlanItem copyWith({
+    String? courseId,
+    String? title,
+    String? kind,
+    String? date,
+    String? desc,
+    String? link,
+    bool? done,
+    String? actId,
+  }) =>
+      PlanItem(
+        id: id,
+        courseId: courseId ?? this.courseId,
+        title: title ?? this.title,
+        kind: kind ?? this.kind,
+        date: date ?? this.date,
+        desc: desc ?? this.desc,
+        link: link ?? this.link,
+        done: done ?? this.done,
+        actId: actId ?? this.actId,
+        created: created,
+      );
+
+  factory PlanItem.fromJson(Map<String, dynamic> j) => PlanItem(
+        id: (j['id'] ?? genUid()).toString(),
+        courseId: (j['cid'] ?? '').toString(),
+        title: (j['title'] ?? '').toString(),
+        kind: (j['kind'] ?? 'actividad').toString(),
+        date: (j['date'] ?? '').toString(),
+        desc: (j['desc'] ?? '').toString(),
+        link: (j['link'] ?? '').toString(),
+        done: j['done'] == true,
+        actId: (j['act'] ?? '').toString(),
+        created: (j['created'] is num) ? (j['created'] as num).toInt() : 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'cid': courseId,
+        'title': title,
+        'kind': kind,
+        'date': date,
+        'desc': desc,
+        'link': link,
+        'done': done,
+        if (actId.isNotEmpty) 'act': actId,
+        'created': created,
+      };
+}
+
+class PendingNotice {
+  final String id;
+  final String key;
+  final String event; // ret, aus, eva, uni, nota, tarea, obs
+  final String studentId;
+  final String courseId;
+  final int ts;
+  final String date;
+  final String activityId;
+  final String obsId;
+  final bool sent;
+
+  const PendingNotice({
+    required this.id,
+    required this.key,
+    required this.event,
+    required this.studentId,
+    required this.courseId,
+    required this.ts,
+    this.date = '',
+    this.activityId = '',
+    this.obsId = '',
+    this.sent = false,
+  });
+
+  PendingNotice copyWith({bool? sent}) => PendingNotice(
+        id: id,
+        key: key,
+        event: event,
+        studentId: studentId,
+        courseId: courseId,
+        ts: ts,
+        date: date,
+        activityId: activityId,
+        obsId: obsId,
+        sent: sent ?? this.sent,
+      );
+
+  factory PendingNotice.fromJson(Map<String, dynamic> j) {
+    final ex = (j['ex'] is Map) ? Map<String, dynamic>.from(j['ex'] as Map) : const <String, dynamic>{};
+    return PendingNotice(
+      id: (j['id'] ?? genUid()).toString(),
+      key: (j['key'] ?? '').toString(),
+      event: (j['ev'] ?? 'aus').toString(),
+      studentId: (j['sid'] ?? '').toString(),
+      courseId: (j['cid'] ?? '').toString(),
+      ts: (j['ts'] is num) ? (j['ts'] as num).toInt() : 0,
+      date: (ex['date'] ?? '').toString(),
+      activityId: (ex['aid'] ?? '').toString(),
+      obsId: (ex['oid'] ?? '').toString(),
+      sent: j['sent'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'key': key,
+        'ev': event,
+        'sid': studentId,
+        'cid': courseId,
+        'ts': ts,
+        'ex': {
+          if (date.isNotEmpty) 'date': date,
+          if (activityId.isNotEmpty) 'aid': activityId,
+          if (obsId.isNotEmpty) 'oid': obsId,
+        },
+        'sent': sent,
+      };
+}
+
 class YearData {
   List<Course> courses;
   List<Student> students;
@@ -516,6 +719,9 @@ class YearData {
   Map<String, List<String?>> layouts; // cid|salon or cid|lab2|labId -> [sid|null]
   Map<String, CourseGroups> groups; // cid -> CourseGroups
   List<Observation> obs;
+  List<ScheduleBlock> sched;
+  List<PlanItem> plan;
+  List<PendingNotice> avisos;
 
   YearData({
     List<Course>? courses,
@@ -531,6 +737,9 @@ class YearData {
     Map<String, List<String?>>? layouts,
     Map<String, CourseGroups>? groups,
     List<Observation>? obs,
+    List<ScheduleBlock>? sched,
+    List<PlanItem>? plan,
+    List<PendingNotice>? avisos,
   })  : courses = courses ?? [],
         students = students ?? [],
         categories = categories ?? {},
@@ -543,7 +752,10 @@ class YearData {
         att = att ?? {},
         layouts = layouts ?? {},
         groups = groups ?? {},
-        obs = obs ?? [];
+        obs = obs ?? [],
+        sched = sched ?? [],
+        plan = plan ?? [],
+        avisos = avisos ?? [];
 
   factory YearData.fromJson(Map<String, dynamic> j) {
     final cats = <String, List<GradeCategory>>{};
@@ -670,6 +882,24 @@ class YearData {
               .map((e) => Observation.fromJson(Map<String, dynamic>.from(e)))
               .toList()
           : [],
+      sched: (j['sched'] is List)
+          ? (j['sched'] as List)
+              .whereType<Map>()
+              .map((e) => ScheduleBlock.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : [],
+      plan: (j['plan'] is List)
+          ? (j['plan'] as List)
+              .whereType<Map>()
+              .map((e) => PlanItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : [],
+      avisos: (j['avisos'] is List)
+          ? (j['avisos'] as List)
+              .whereType<Map>()
+              .map((e) => PendingNotice.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : [],
     );
   }
 
@@ -694,6 +924,9 @@ class YearData {
         'layouts': layouts,
         'groups': groups.map((k, v) => MapEntry(k, v.toJson())),
         'obs': obs.map((o) => o.toJson()).toList(),
+        'sched': sched.map((b) => b.toJson()).toList(),
+        'plan': plan.map((q) => q.toJson()).toList(),
+        'avisos': avisos.map((a) => a.toJson()).toList(),
       };
 }
 
@@ -705,11 +938,15 @@ class AppSettings {
   int nper;
   double pass;
   double absMin;
+  int umbral;
+  String pais;
   int salonCols;
   String orden; // nombre | apellido
   int nap; // 1 | 2
   String fmtn; // na | an
   List<String> pstart;
+  String pdfObs;
+  Map<String, bool> avisosCfg;
   String themeId; // claro, oscuro, sepia, contraste
 
   AppSettings({
@@ -720,13 +957,27 @@ class AppSettings {
     this.nper = 4,
     this.pass = 3.0,
     this.absMin = 1.0,
+    this.umbral = 3,
+    this.pais = '57',
     this.salonCols = 4,
     this.orden = 'nombre',
     this.nap = 2,
     this.fmtn = 'na',
     List<String>? pstart,
+    this.pdfObs = '',
+    Map<String, bool>? avisosCfg,
     this.themeId = 'sepia',
-  }) : pstart = pstart ?? ['01-15', '04-06', '07-06', '09-28'];
+  })  : pstart = pstart ?? ['01-15', '04-06', '07-06', '09-28'],
+        avisosCfg = avisosCfg ??
+            {
+              'ret': true,
+              'aus': true,
+              'eva': true,
+              'uni': true,
+              'nota': true,
+              'tarea': true,
+              'obs': true,
+            };
 
   factory AppSettings.fromJson(Map<String, dynamic>? j) {
     if (j == null) return AppSettings();
@@ -748,6 +999,20 @@ class AppSettings {
     final rawPstart = (j['pstart'] is List)
         ? (j['pstart'] as List).map((e) => e.toString()).toList()
         : null;
+    final rawAv = <String, bool>{
+      'ret': true,
+      'aus': true,
+      'eva': true,
+      'uni': true,
+      'nota': true,
+      'tarea': true,
+      'obs': true,
+    };
+    if (j['avisos'] is Map) {
+      (j['avisos'] as Map).forEach((k, v) {
+        rawAv[k.toString()] = v == true;
+      });
+    }
     return AppSettings(
       docente: (j['docente'] ?? '').toString(),
       asignatura: (j['asignatura'] ?? '').toString(),
@@ -756,12 +1021,16 @@ class AppSettings {
       nper: (j['nper'] is num) ? (j['nper'] as num).toInt().clamp(1, 6) : 4,
       pass: (j['pass'] is num) ? (j['pass'] as num).toDouble() : 3.0,
       absMin: (j['absMin'] is num) ? (j['absMin'] as num).toDouble() : 1.0,
+      umbral: (j['umbral'] is num) ? (j['umbral'] as num).toInt().clamp(1, 50) : 3,
+      pais: (j['pais'] ?? '57').toString(),
       salonCols:
           (j['salonCols'] is num) ? (j['salonCols'] as num).toInt().clamp(2, 8) : 4,
       orden: (j['orden'] == 'apellido') ? 'apellido' : 'nombre',
       nap: (j['nap'] is num && (j['nap'] as num).toInt() == 1) ? 1 : 2,
       fmtn: (j['fmtn'] == 'an') ? 'an' : 'na',
       pstart: (rawPstart != null && rawPstart.isNotEmpty) ? rawPstart : null,
+      pdfObs: (j['pdfObs'] ?? '').toString(),
+      avisosCfg: rawAv,
       themeId: th,
     );
   }
@@ -774,11 +1043,15 @@ class AppSettings {
         'nper': nper,
         'pass': pass,
         'absMin': absMin,
+        'umbral': umbral,
+        'pais': pais,
         'salonCols': salonCols,
         'orden': orden,
         'nap': nap,
         'fmtn': fmtn,
         'pstart': pstart,
+        'pdfObs': pdfObs,
+        'avisos': avisosCfg,
         'themeId': themeId,
       };
 }
@@ -788,6 +1061,7 @@ class AppState {
   String year;
   Map<String, YearData> years;
   List<LabConfig> labs;
+  Map<String, String> templates;
   AppSettings settings;
 
   AppState({
@@ -795,8 +1069,10 @@ class AppState {
     required this.year,
     required this.years,
     List<LabConfig>? labs,
+    Map<String, String>? templates,
     required this.settings,
-  }) : labs = labs ?? defaultLabs();
+  })  : labs = labs ?? defaultLabs(),
+        templates = templates ?? {};
 
   static List<LabConfig> defaultLabs() => [
         LabConfig(id: 'labA', name: 'Laboratorio A', mesas: 10, puestos: 6),
@@ -848,11 +1124,18 @@ class AppState {
             .map((e) => LabConfig.fromJson(Map<String, dynamic>.from(e)))
             .toList()
         : defaultLabs();
+    final templates = <String, String>{};
+    if (root['templates'] is Map) {
+      (root['templates'] as Map).forEach((k, v) {
+        if (v != null) templates[k.toString()] = v.toString();
+      });
+    }
     return AppState(
       v: 2,
       year: activeYear,
       years: years,
       labs: labs,
+      templates: templates,
       settings: settings,
     );
   }
@@ -862,6 +1145,7 @@ class AppState {
         'year': year,
         'years': years.map((k, v) => MapEntry(k, v.toJson())),
         'labs': labs.map((l) => l.toJson()).toList(),
+        'templates': templates,
         'settings': settings.toJson(),
       };
 }

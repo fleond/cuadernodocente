@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/pdf_service.dart';
 import '../state/app_controller.dart';
 
 class ObserverScreen extends StatefulWidget {
@@ -47,6 +48,38 @@ class _ObserverScreenState extends State<ObserverScreen> {
               'Observador · ${course?.name ?? ""}',
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
+            actions: [
+              if (course != null)
+                IconButton(
+                  tooltip: 'Exportar Observador en PDF',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: () async {
+                    try {
+                      final bytes = await PdfService.buildObserverPdf(
+                        state: ctrl.state,
+                        course: course,
+                        period: ctrl.period,
+                      );
+                      final path = await PdfService.shareOrSavePdf(
+                        bytes,
+                        'Observador-${course.name}-P${ctrl.period}.pdf',
+                        title: 'Observador · ${course.name}',
+                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('PDF listo: $path')),
+                        );
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Error PDF: $e')),
+                        );
+                      }
+                    }
+                  },
+                ),
+            ],
           ),
           floatingActionButton: course == null || ctrl.currentStudents.isEmpty
               ? null
@@ -176,6 +209,7 @@ class _ObserverScreenState extends State<ObserverScreen> {
     var selectedSid = students.first.id;
     var type = 'neg';
     var cat = 'indisc';
+    var queueNotice = true;
     final noteCtrl = TextEditingController();
     final actCtrl = TextEditingController();
 
@@ -229,6 +263,13 @@ class _ObserverScreenState extends State<ObserverScreen> {
                     labelText: 'Compromiso pedagógico (opcional)',
                   ),
                 ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: queueNotice,
+                  title: const Text('Preparar aviso para el acudiente'),
+                  onChanged: (v) => setState(() => queueNotice = v ?? false),
+                ),
               ],
             ),
           ),
@@ -245,6 +286,7 @@ class _ObserverScreenState extends State<ObserverScreen> {
                   cat: cat,
                   note: noteCtrl.text,
                   commitment: actCtrl.text,
+                  queueGuardianNotice: queueNotice,
                 );
                 Navigator.pop(ctx);
               },

@@ -457,9 +457,17 @@ class AppController extends ChangeNotifier {
     final key = '$activityId|$studentId';
     if (note == null) {
       yearData.grades.remove(key);
+      dropNotices({'nota'}, studentId, activityId: activityId);
     } else {
       yearData.grades[key] = note;
       yearData.missing.remove(key);
+      dropNotices({'tarea'}, studentId, activityId: activityId);
+      if (note < state.settings.pass) {
+        queueNotice('nota', studentId,
+            date: GradeCalculator.todayIso(), activityId: activityId);
+      } else {
+        dropNotices({'nota'}, studentId, activityId: activityId);
+      }
     }
     _persist();
   }
@@ -468,9 +476,13 @@ class AppController extends ChangeNotifier {
     final key = '$activityId|$studentId';
     if (yearData.missing[key] == true) {
       yearData.missing.remove(key);
+      dropNotices({'tarea'}, studentId, activityId: activityId);
     } else {
       yearData.missing[key] = true;
       yearData.grades.remove(key);
+      dropNotices({'nota'}, studentId, activityId: activityId);
+      queueNotice('tarea', studentId,
+          date: GradeCalculator.todayIso(), activityId: activityId);
     }
     _persist();
   }
@@ -635,6 +647,10 @@ class AppController extends ChangeNotifier {
     final cur = byDate[studentId] ?? const AttendanceEntry();
     final next = (cur.status == status) ? null : status;
     byDate[studentId] = cur.copyWith(status: next, clearStatus: next == null);
+    dropNotices({'ret', 'aus', 'eva'}, studentId, date: dt);
+    if (next == 'R') queueNotice('ret', studentId, date: dt);
+    if (next == 'A') queueNotice('aus', studentId, date: dt);
+    if (next == 'E') queueNotice('eva', studentId, date: dt);
     _persist();
   }
 
@@ -653,6 +669,10 @@ class AppController extends ChangeNotifier {
     final byDate = byCourse.putIfAbsent(selectedDate, () => {});
     final entry = byDate[studentId] ?? const AttendanceEntry();
     byDate[studentId] = entry.copyWith(status: next, clearStatus: next == null);
+    dropNotices({'ret', 'aus', 'eva'}, studentId, date: selectedDate);
+    if (next == 'R') queueNotice('ret', studentId, date: selectedDate);
+    if (next == 'A') queueNotice('aus', studentId, date: selectedDate);
+    if (next == 'E') queueNotice('eva', studentId, date: selectedDate);
     _persist();
   }
 
@@ -676,7 +696,10 @@ class AppController extends ChangeNotifier {
     final byCourse = yearData.att.putIfAbsent(c.id, () => {});
     final byDate = byCourse.putIfAbsent(selectedDate, () => {});
     final cur = byDate[studentId] ?? const AttendanceEntry();
-    byDate[studentId] = cur.copyWith(uniform: !cur.uniform);
+    final nextUni = !cur.uniform;
+    byDate[studentId] = cur.copyWith(uniform: nextUni);
+    dropNotices({'uni'}, studentId, date: selectedDate);
+    if (nextUni) queueNotice('uni', studentId, date: selectedDate);
     _persist();
   }
 
@@ -726,10 +749,11 @@ class AppController extends ChangeNotifier {
     required String cat,
     String note = '',
     String commitment = '',
+    bool queueGuardianNotice = false,
   }) {
     final c = currentCourse;
     if (c == null) return;
-    yearData.obs.add(Observation(
+    final obs = Observation(
       id: genUid(),
       courseId: c.id,
       studentId: studentId,
@@ -740,7 +764,11 @@ class AppController extends ChangeNotifier {
       note: note.trim(),
       commitment: commitment.trim(),
       by: state.settings.docente,
-    ));
+    );
+    yearData.obs.add(obs);
+    if (queueGuardianNotice) {
+      queueNotice('obs', studentId, date: obs.date, obsId: obs.id);
+    }
     _persist();
   }
 
@@ -1140,6 +1168,272 @@ class AppController extends ChangeNotifier {
     });
     _persist();
     return count;
+  }
+
+  // ---------- Horario docente ----------
+  static int timeToMin(String hhmm) {
+    final parts = hhmm.split(':');
+    final h = parts.isNotEmpty ? int.tryParse(parts[0]) ?? 0 : 0;
+    final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+    return h * 60 + m;
+  }
+
+  List<ScheduleBlock> blocksForDay(int day) {
+    final list = yearData.sched.where((b) => b.day == day).toList()
+      ..sort((a, b) => timeToMin(a.start).compareTo(timeToMin(b.start)));
+    return list;
+  }
+
+  int weeklyScheduleMinutes() {
+    var total = 0;
+    for (final b in yearData.sched) {
+      final d = timeToMin(b.end) - timeToMin(b.start);
+      if (d > 0) total += d;
+    }
+    return total;
+  }
+
+  ScheduleBlock? scheduleOverlap(
+    int day,
+    String start,
+    String end, {
+    String? excludeId,
+  }) {
+    final s = timeToMin(start);
+    final e = timeToMin(end);
+    for (final b in yearData.sched) {
+      if (b.day == day && b.id != excludeId) {
+        if (s < timeToMin(b.end) && e > timeToMin(b.start)) return b;
+      }
+    }
+    return null;
+  }
+
+  ({ScheduleBlock block, bool isNow, int minutes})? currentOrNextClass([
+    DateTime? now,
+  ]) {
+    final dt = now ?? DateTime.now();
+    final day = dt.weekday; // 1=Mon .. 7=Sun
+    if (day < 1 || day > 6) return null;
+    final m = dt.hour * 60 + dt.minute;
+    final list = blocksForDay(day);
+    for (final b in list) {
+      final s = timeToMin(b.start);
+      final e = timeToMin(b.end);
+      if (s <= m && m < e) {
+        return (block: b, isNow: true, minutes: e - m);
+      }
+    }
+    for (final b in list) {
+      final s = timeToMin(b.start);
+      if (s > m) {
+        return (block: b, isNow: false, minutes: s - m);
+      }
+    }
+    return null;
+  }
+
+  String? saveScheduleBlocks({
+    String? existingId,
+    required List<int> days,
+    required String start,
+    required String end,
+    required String courseId,
+    String subject = '',
+    String room = '',
+  }) {
+    if (timeToMin(end) <= timeToMin(start)) {
+      return 'La hora de fin debe ser posterior a la hora de inicio.';
+    }
+    for (final dy in days) {
+      final ov = scheduleOverlap(dy, start, end, excludeId: existingId);
+      if (ov != null) {
+        return 'Se cruza con otra clase (${ov.start}–${ov.end}) ese día.';
+      }
+    }
+    if (existingId != null) {
+      final idx = yearData.sched.indexWhere((b) => b.id == existingId);
+      if (idx >= 0) {
+        yearData.sched[idx] = yearData.sched[idx].copyWith(
+          day: days.first,
+          start: start,
+          end: end,
+          courseId: courseId,
+          subject: subject.trim(),
+          room: room.trim(),
+        );
+      }
+    } else {
+      for (final dy in days) {
+        yearData.sched.add(ScheduleBlock(
+          id: genUid(),
+          day: dy,
+          start: start,
+          end: end,
+          courseId: courseId,
+          subject: subject.trim(),
+          room: room.trim(),
+        ));
+      }
+    }
+    _persist();
+    return null;
+  }
+
+  void deleteScheduleBlock(String id) {
+    yearData.sched.removeWhere((b) => b.id == id);
+    _persist();
+  }
+
+  // ---------- Planeación de clases ----------
+  void addPlanItems({
+    required List<String> courseIds,
+    required String title,
+    required String kind,
+    String date = '',
+    String desc = '',
+    String link = '',
+    bool createGradedActivity = false,
+  }) {
+    final targets = courseIds.isEmpty ? [''] : courseIds;
+    final nowTs = DateTime.now().millisecondsSinceEpoch;
+    for (final cid in targets) {
+      var actId = '';
+      if (createGradedActivity && cid.isNotEmpty) {
+        final cats = yearData.categories[cid] ?? const <GradeCategory>[];
+        if (cats.isNotEmpty) {
+          final dt = date.isEmpty ? GradeCalculator.todayIso() : date;
+          final p = GradeCalculator.periodOf(dt, state.settings);
+          final act = Activity(
+            id: genUid(),
+            courseId: cid,
+            catId: cats.first.id,
+            period: p,
+            name: title.trim(),
+            date: dt,
+          );
+          yearData.activities.add(act);
+          actId = act.id;
+        }
+      }
+      yearData.plan.add(PlanItem(
+        id: genUid(),
+        courseId: cid,
+        title: title.trim(),
+        kind: kind,
+        date: date,
+        desc: desc.trim(),
+        link: link.trim(),
+        actId: actId,
+        created: nowTs,
+      ));
+    }
+    _persist();
+  }
+
+  void updatePlanItem(PlanItem updated) {
+    final idx = yearData.plan.indexWhere((q) => q.id == updated.id);
+    if (idx < 0) return;
+    yearData.plan[idx] = updated;
+    _persist();
+  }
+
+  void togglePlanDone(String id) {
+    final idx = yearData.plan.indexWhere((q) => q.id == id);
+    if (idx < 0) return;
+    yearData.plan[idx] =
+        yearData.plan[idx].copyWith(done: !yearData.plan[idx].done);
+    _persist();
+  }
+
+  void deletePlanItem(String id) {
+    yearData.plan.removeWhere((q) => q.id == id);
+    _persist();
+  }
+
+  // ---------- Avisos y plantillas a acudientes ----------
+  List<PendingNotice> get pendingNotices {
+    final validIds = yearData.students.map((s) => s.id).toSet();
+    return yearData.avisos
+        .where((a) => !a.sent && validIds.contains(a.studentId))
+        .toList();
+  }
+
+  void queueNotice(
+    String event,
+    String studentId, {
+    String date = '',
+    String activityId = '',
+    String obsId = '',
+  }) {
+    if (state.settings.avisosCfg[event] != true) return;
+    Student? stu;
+    for (final s in yearData.students) {
+      if (s.id == studentId) {
+        stu = s;
+        break;
+      }
+    }
+    if (stu == null) return;
+    final key = '$event|$studentId|$date|${activityId.isNotEmpty ? activityId : obsId}';
+    if (yearData.avisos.any((a) => a.key == key && !a.sent)) return;
+    yearData.avisos.add(PendingNotice(
+      id: genUid(),
+      key: key,
+      event: event,
+      studentId: studentId,
+      courseId: stu.courseId,
+      ts: DateTime.now().millisecondsSinceEpoch,
+      date: date,
+      activityId: activityId,
+      obsId: obsId,
+    ));
+  }
+
+  void dropNotices(
+    Set<String> events,
+    String studentId, {
+    String? date,
+    String? activityId,
+  }) {
+    yearData.avisos.removeWhere((a) =>
+        !a.sent &&
+        events.contains(a.event) &&
+        a.studentId == studentId &&
+        (date == null || a.date == date) &&
+        (activityId == null || a.activityId == activityId));
+  }
+
+  void markNoticeSent(String id) {
+    final idx = yearData.avisos.indexWhere((a) => a.id == id);
+    if (idx < 0) return;
+    yearData.avisos[idx] = yearData.avisos[idx].copyWith(sent: true);
+    _persist();
+  }
+
+  void dismissNotice(String id) {
+    yearData.avisos.removeWhere((a) => a.id == id);
+    _persist();
+  }
+
+  void setNoticeEnabled(String event, bool enabled) {
+    state.settings.avisosCfg[event] = enabled;
+    _persist();
+  }
+
+  void setTemplate(String key, String text) {
+    state.templates[key] = text;
+    _persist();
+  }
+
+  void resetTemplate(String key) {
+    state.templates.remove(key);
+    _persist();
+  }
+
+  void setPdfObs(String text) {
+    state.settings.pdfObs = text;
+    _persist();
   }
 
   // ---------- Importación / Exportación compatible ----------

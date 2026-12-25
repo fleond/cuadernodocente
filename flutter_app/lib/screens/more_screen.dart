@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import '../state/app_controller.dart';
 import 'categories_screen.dart';
 import 'observer_screen.dart';
+import 'planner_screen.dart';
 import 'recoveries_screen.dart';
+import 'reports_screen.dart';
 import 'roulette_screen.dart';
+import 'schedule_screen.dart';
 import 'students_screen.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -27,6 +30,49 @@ class MoreScreen extends StatelessWidget {
         Card(
           child: Column(
             children: [
+              ListTile(
+                leading: const Icon(Icons.schedule_outlined),
+                title: const Text(
+                  'Horario docente',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Clases por día, carga semanal y accesos directos'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => ScheduleScreen(ctrl: ctrl)),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.event_note_outlined),
+                title: const Text(
+                  'Planeación',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Lista, semana, mes, vínculo a notas y PDF'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => PlannerScreen(ctrl: ctrl)),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.picture_as_pdf_outlined),
+                title: const Text(
+                  'Informes PDF y avisos a acudientes',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  ctrl.pendingNotices.isEmpty
+                      ? 'Informes PDF, plantillas, WhatsApp, SMS y correo'
+                      : '${ctrl.pendingNotices.length} aviso(s) pendientes por enviar',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => ReportsScreen(ctrl: ctrl)),
+                ),
+              ),
+              const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.policy_outlined),
                 title: const Text(
@@ -172,12 +218,12 @@ class MoreScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: const [
                 Text(
-                  'Prototipo Flutter — Fase 2',
+                  'Prototipo Flutter — Fase 3',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Incluye núcleo académico completo (categorías, captura rápida, exenciones, no presentes, nivelaciones, planillas TSV, asistencia resumen/matriz, estudiantes avanzados, ruleta animada y laboratorios).',
+                  'Incluye Horario docente, Planeación (Lista/Semana/Mes), Informes y avisos a acudientes (WhatsApp/SMS/Correo) y PDFs nativos locales (Estudiante, Observador, Plano, Equipos y Planeación).',
                 ),
               ],
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/grade_calculator.dart';
+import '../services/pdf_service.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 
@@ -126,6 +127,38 @@ class _SeatingScreenState extends State<SeatingScreen> {
                 onSelected: (v) => setState(() => _flipped = v),
               ),
             ),
+            const SizedBox(width: 6),
+            OutlinedButton.icon(
+              onPressed: () async {
+                try {
+                  final bytes = await PdfService.buildSeatingPdf(
+                    state: ctrl.state,
+                    course: course,
+                    layout: layout,
+                    flipped: _flipped,
+                    lab: isLab ? lab : null,
+                  );
+                  final path = await PdfService.shareOrSavePdf(
+                    bytes,
+                    'Plano-${course.name}-${isLab && lab != null ? lab.name : "salon"}.pdf',
+                    title: 'Plano del aula · ${course.name}',
+                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('PDF listo: $path')),
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Error PDF: $e')),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+              label: const Text('PDF'),
+            ),
             if (!isLab && _tool == SeatTool.move) ...[
               const SizedBox(width: 8),
               IconButton.filledTonal(
@@ -215,6 +248,36 @@ class _SeatingScreenState extends State<SeatingScreen> {
                 onPressed: () => _showTeamGradeDialog(context, groups),
                 icon: const Icon(Icons.grade_outlined, size: 18),
                 label: const Text('Nota por equipo'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  try {
+                    final bytes = await PdfService.buildGroupsPdf(
+                      state: ctrl.state,
+                      course: course,
+                      groups: groups,
+                      period: ctrl.period,
+                    );
+                    final path = await PdfService.shareOrSavePdf(
+                      bytes,
+                      'Equipos-${course.name}-${GradeCalculator.todayIso()}.pdf',
+                      title: 'Equipos · ${course.name}',
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('PDF listo: $path')),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Error PDF: $e')),
+                      );
+                    }
+                  }
+                },
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                label: const Text('PDF equipos'),
               ),
             ],
           ),
