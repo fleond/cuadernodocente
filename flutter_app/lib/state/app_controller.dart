@@ -1,14 +1,36 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/demo_data.dart';
 import '../models/models.dart';
+import '../services/drive_sync_service.dart';
 import '../services/grade_calculator.dart';
 
 class AppController extends ChangeNotifier {
-  static const _storageKey = 'cuaderno_flutter_state_v1';
+  static const _profilesKey = 'cuaderno_flutter_profiles_v1';
+  static const _baseStateKey = 'cuaderno_flutter_state_v1';
+  static const _baseSnapsKey = 'cuaderno_flutter_snaps_v1';
+  static const _baseAuthKey = 'cuaderno_flutter_auth_v1';
+  static const _baseMetaKey = 'cuaderno_flutter_sync_v1';
+
+  List<UserProfile> profiles = [
+    const UserProfile(id: 'main', name: 'Usuario principal'),
+  ];
+  String activeProfileId = 'main';
+  bool askProfileOnStart = true;
+  bool needsProfileGate = false;
 
   AppState state = buildDemoState();
+  List<LocalSnapshot> snapshots = [];
+  SyncAuth syncAuth = SyncAuth();
+  SyncMeta syncMeta = SyncMeta();
+  bool syncBusy = false;
+  String syncError = '';
+
   String? selectedCourseId;
   String? selectedLabId;
   int period = 4;
@@ -20,6 +42,23 @@ class AppController extends ChangeNotifier {
   AppController() {
     _syncSelection();
   }
+
+  String get _suf => activeProfileId == 'main' ? '' : '__$activeProfileId';
+  String get _stateKey => '$_baseStateKey$_suf';
+  String get _snapsKey => '$_baseSnapsKey$_suf';
+  String get _authKey => '$_baseAuthKey$_suf';
+  String get _metaKey => '$_baseMetaKey$_suf';
+
+  UserProfile get activeProfile => profiles.firstWhere(
+        (p) => p.id == activeProfileId,
+        orElse: () => profiles.first,
+      );
+
+  static String hashPin(String pin, String salt) =>
+      sha256.convert(utf8.encode('$salt|$pin')).toString().substring(0, 24);
+
+  static bool verifyPin(UserProfile p, String pin) =>
+      !p.hasPin || hashPin(pin.trim(), p.salt) == p.pinHash;
 
   YearData get yearData => state.currentYear;
 
@@ -65,25 +104,115 @@ class AppController extends ChangeNotifier {
   Future<void> init() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
-      if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map) {
-          state = AppState.fromBackupJson(Map<String, dynamic>.from(decoded));
+      final pRaw = prefs.getString(_profilesKey);
+      if (pRaw != null && pRaw.isNotEmpty) {
+        final pj = jsonDecode(pRaw);
+        if (pj is Map) {
+          final list = (pj['list'] is List)
+              ? (pj['list'] as List)
+                  .whereType<Map>()
+                  .map((e) => UserProfile.fromJson(Map<String, dynamic>.from(e)))
+                  .toList()
+              : <UserProfile>[];
+          if (list.isNotEmpty) profiles = list;
+          activeProfileId = (pj['active'] ?? profiles.first.id).toString();
+          if (!profiles.any((p) => p.id == activeProfileId)) {
+            activeProfileId = profiles.first.id;
+          }
+          askProfileOnStart = pj['ask'] != false;
         }
       }
+      await _loadActiveProfileData(prefs);
+      needsProfileGate =
+          (profiles.length > 1 && askProfileOnStart) || activeProfile.hasPin;
     } catch (_) {}
-    period = state.settings.period.clamp(1, state.settings.nper);
-    _syncSelection();
     loaded = true;
     notifyListeners();
   }
 
+  Future<void> _loadActiveProfileData(SharedPreferences prefs) async {
+    final raw = prefs.getString(_stateKey);
+    if (raw != null && raw.isNotEmpty) {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        state = AppState.fromBackupJson(Map<String, dynamic>.from(decoded));
+      }
+    } else if (activeProfileId != 'main') {
+      state = AppState.empty();
+      state.settings.docente = activeProfile.name;
+    }
+
+    final sRaw = prefs.getString(_snapsKey);
+    if (sRaw != null && sRaw.isNotEmpty) {
+      final sj = jsonDecode(sRaw);
+      if (sj is List) {
+        snapshots = sj
+            .whereType<Map>()
+            .map((e) => LocalSnapshot.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+    } else {
+      snapshots = [];
+    }
+
+    final aRaw = prefs.getString(_authKey);
+    syncAuth = (aRaw != null && aRaw.isNotEmpty)
+        ? SyncAuth.fromJson(Map<String, dynamic>.from(jsonDecode(aRaw) as Map))
+        : SyncAuth();
+
+    final mRaw = prefs.getString(_metaKey);
+    syncMeta = (mRaw != null && mRaw.isNotEmpty)
+        ? SyncMeta.fromJson(Map<String, dynamic>.from(jsonDecode(mRaw) as Map))
+        : SyncMeta();
+
+    period = state.settings.period.clamp(1, state.settings.nper);
+    selectedCourseId = null;
+    selectedCatId = null;
+    selectedActId = null;
+    _syncSelection();
+  }
+
+  Future<void> _saveProfiles() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _profilesKey,
+        jsonEncode({
+          'active': activeProfileId,
+          'ask': askProfileOnStart,
+          'list': profiles.map((p) => p.toJson()).toList(),
+        }),
+      );
+    } catch (_) {}
+  }
+
   Future<void> _persist() async {
+    if (syncAuth.isConnected) syncMeta.dirty = true;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storageKey, jsonEncode(state.toJson()));
+      await prefs.setString(_stateKey, jsonEncode(state.toJson()));
+      await prefs.setString(_metaKey, jsonEncode(syncMeta.toJson()));
+    } catch (_) {}
+  }
+
+  Future<void> _persistSync() async {
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_authKey, jsonEncode(syncAuth.toJson()));
+      await prefs.setString(_metaKey, jsonEncode(syncMeta.toJson()));
+    } catch (_) {}
+  }
+
+  Future<void> _persistSnaps() async {
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _snapsKey,
+        jsonEncode(snapshots.map((s) => s.toJson()).toList()),
+      );
     } catch (_) {}
   }
 
@@ -162,6 +291,364 @@ class AppController extends ChangeNotifier {
   void setTheme(String themeId) {
     state.settings.themeId = themeId;
     _persist();
+  }
+
+  void setAccent(String accentKey) {
+    state.settings.accentKey = accentKey;
+    _persist();
+  }
+
+  void setTextScale(double scale) {
+    state.settings.textScale = scale.clamp(0.85, 1.25);
+    _persist();
+  }
+
+  void updateSettings({
+    String? docente,
+    String? asignatura,
+    String? institucion,
+    double? pass,
+    double? absMin,
+    int? umbral,
+    String? pais,
+    int? nper,
+    int? nap,
+    String? fmtn,
+    int? keepSnaps,
+  }) {
+    final s = state.settings;
+    if (docente != null) s.docente = docente.trim();
+    if (asignatura != null) s.asignatura = asignatura.trim();
+    if (institucion != null) s.institucion = institucion.trim();
+    if (pass != null) s.pass = pass.clamp(1.0, 5.0);
+    if (absMin != null) s.absMin = absMin.clamp(1.0, 5.0);
+    if (umbral != null) s.umbral = umbral.clamp(1, 50);
+    if (pais != null) s.pais = pais.trim();
+    if (nper != null) {
+      s.nper = nper.clamp(1, 6);
+      if (period > s.nper) period = s.nper;
+      if (s.period > s.nper) s.period = s.nper;
+    }
+    if (nap != null) s.nap = nap == 1 ? 1 : 2;
+    if (fmtn != null) s.fmtn = fmtn == 'an' ? 'an' : 'na';
+    if (keepSnaps != null) s.keepSnaps = keepSnaps.clamp(1, 30);
+    _persist();
+  }
+
+  // ---------- Años lectivos ----------
+  List<String> get yearList {
+    final keys = state.years.keys.toList()..sort();
+    return keys.reversed.toList();
+  }
+
+  void selectYear(String y) {
+    if (!state.years.containsKey(y)) return;
+    state.year = y;
+    selectedCourseId = null;
+    selectedCatId = null;
+    selectedActId = null;
+    _syncSelection();
+    _persist();
+  }
+
+  String? createYear(
+    String name, {
+    String? copyFromYear,
+    bool copyCourses = true,
+    bool copyCats = true,
+    bool copySched = true,
+    bool copyStudents = false,
+  }) {
+    final clean = name.trim();
+    if (clean.isEmpty || state.years.containsKey(clean)) return null;
+    final fresh = YearData();
+    if (copyFromYear != null && state.years.containsKey(copyFromYear)) {
+      final src = state.years[copyFromYear]!;
+      if (copyCourses) {
+        fresh.courses = src.courses.map((c) => Course.fromJson(c.toJson())).toList();
+        if (copyCats) {
+          src.categories.forEach((cid, list) {
+            fresh.categories[cid] =
+                list.map((k) => GradeCategory.fromJson(k.toJson())).toList();
+          });
+        }
+        if (copySched) {
+          fresh.sched = src.sched
+              .map((b) => ScheduleBlock.fromJson(b.toJson()))
+              .toList();
+        }
+        if (copyStudents) {
+          fresh.students = src.students
+              .where((s) => !s.off)
+              .map((s) => Student.fromJson(s.toJson()))
+              .toList();
+        }
+      }
+    }
+    state.years[clean] = fresh;
+    state.year = clean;
+    selectedCourseId = null;
+    selectedCatId = null;
+    selectedActId = null;
+    _syncSelection();
+    _persist();
+    return clean;
+  }
+
+  bool deleteYear(String y) {
+    if (!state.years.containsKey(y) || state.years.length <= 1) return false;
+    takeSnapshot('Antes de eliminar año $y');
+    state.years.remove(y);
+    if (state.year == y) {
+      final sorted = state.years.keys.toList()..sort();
+      state.year = sorted.last;
+    }
+    selectedCourseId = null;
+    selectedCatId = null;
+    selectedActId = null;
+    _syncSelection();
+    _persist();
+    return true;
+  }
+
+  // ---------- Multiusuario con PIN ----------
+  Future<bool> enterProfile(String profileId, {String pin = ''}) async {
+    final target = profiles.where((p) => p.id == profileId);
+    if (target.isEmpty) return false;
+    final p = target.first;
+    if (!verifyPin(p, pin)) return false;
+    activeProfileId = p.id;
+    needsProfileGate = false;
+    await _saveProfiles();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await _loadActiveProfileData(prefs);
+    } catch (_) {}
+    notifyListeners();
+    return true;
+  }
+
+  void lockGate() {
+    needsProfileGate = true;
+    notifyListeners();
+  }
+
+  Future<void> saveProfile({
+    String? id,
+    required String name,
+    String pin = '',
+    bool removePin = false,
+  }) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) return;
+    if (id == null) {
+      final salt = pin.isNotEmpty ? genUid() : '';
+      final p = UserProfile(
+        id: 'u${genUid()}',
+        name: cleanName,
+        pinHash: pin.isNotEmpty ? hashPin(pin, salt) : '',
+        salt: salt,
+        created: DateTime.now().millisecondsSinceEpoch,
+      );
+      profiles.add(p);
+    } else {
+      final idx = profiles.indexWhere((p) => p.id == id);
+      if (idx < 0) return;
+      final cur = profiles[idx];
+      var nextHash = cur.pinHash;
+      var nextSalt = cur.salt;
+      if (removePin) {
+        nextHash = '';
+        nextSalt = '';
+      } else if (pin.isNotEmpty) {
+        nextSalt = genUid();
+        nextHash = hashPin(pin, nextSalt);
+      }
+      profiles[idx] = cur.copyWith(
+        name: cleanName,
+        pinHash: nextHash,
+        salt: nextSalt,
+      );
+    }
+    await _saveProfiles();
+    notifyListeners();
+  }
+
+  Future<void> deleteProfile(String id) async {
+    if (id == activeProfileId || profiles.length <= 1) return;
+    profiles.removeWhere((p) => p.id == id);
+    await _saveProfiles();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final suf = id == 'main' ? '' : '__$id';
+      for (final base in [
+        _baseStateKey,
+        _baseSnapsKey,
+        _baseAuthKey,
+        _baseMetaKey,
+      ]) {
+        await prefs.remove('$base$suf');
+      }
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> setAskProfileOnStart(bool ask) async {
+    askProfileOnStart = ask;
+    await _saveProfiles();
+    notifyListeners();
+  }
+
+  // ---------- Copias de seguridad (Snapshots + Archivo JSON) ----------
+  void takeSnapshot(String label) {
+    final snap = LocalSnapshot(
+      id: genUid(),
+      ts: DateTime.now().millisecondsSinceEpoch,
+      label: label,
+      json: exportBackupJson(),
+    );
+    snapshots.insert(0, snap);
+    final keep = state.settings.keepSnaps.clamp(1, 30);
+    if (snapshots.length > keep) snapshots = snapshots.sublist(0, keep);
+    _persistSnaps();
+  }
+
+  void restoreSnapshot(String snapId) {
+    final matches = snapshots.where((s) => s.id == snapId);
+    if (matches.isEmpty) return;
+    takeSnapshot('Antes de restaurar');
+    importBackupJson(matches.first.json);
+  }
+
+  void deleteSnapshot(String snapId) {
+    snapshots.removeWhere((s) => s.id == snapId);
+    _persistSnaps();
+  }
+
+  Future<String> shareOrSaveBackupFile() async {
+    final json = exportBackupJson();
+    final name = 'copia-docente-${GradeCalculator.todayIso()}.json';
+    if (Platform.isAndroid || Platform.isIOS) {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/$name');
+      await f.writeAsString(json, flush: true);
+      await Share.shareXFiles([XFile(f.path)],
+          subject: 'Copia de seguridad Cuaderno del docente');
+      return f.path;
+    }
+    final docs = await getApplicationDocumentsDirectory();
+    final outDir =
+        Directory('${docs.path}${Platform.pathSeparator}CuadernoDocente');
+    if (!await outDir.exists()) await outDir.create(recursive: true);
+    final f = File('${outDir.path}${Platform.pathSeparator}$name');
+    await f.writeAsString(json, flush: true);
+    return f.path;
+  }
+
+  void wipeAllData() {
+    takeSnapshot('Antes de borrar todo');
+    state = AppState.empty();
+    period = state.settings.period;
+    selectedCourseId = null;
+    selectedCatId = null;
+    selectedActId = null;
+    _syncSelection();
+    _persist();
+  }
+
+  // ---------- Sincronización con Google Drive ----------
+  String get syncFileName =>
+      DriveSyncService.syncFileName(activeProfileId, syncAuth.tag);
+
+  void updateSyncCredentials({
+    required String clientId,
+    required String clientSecret,
+    String? tag,
+  }) {
+    syncAuth.clientId = clientId.trim();
+    syncAuth.clientSecret = clientSecret.trim();
+    if (tag != null) syncAuth.tag = DriveSyncService.cleanSyncTag(tag);
+    _persistSync();
+  }
+
+  String exportSyncConfigCode() => DriveSyncService.encodeConfig(syncAuth);
+
+  void applySyncConfigCode(String code) {
+    final cfg = DriveSyncService.decodeConfig(code);
+    syncAuth.clientId = cfg.clientId;
+    syncAuth.clientSecret = cfg.clientSecret;
+    syncAuth.mode = cfg.mode;
+    if (activeProfileId != 'main' && cfg.tag.isNotEmpty) {
+      syncAuth.tag = cfg.tag;
+    }
+    _persistSync();
+  }
+
+  Future<void> connectGoogleDrivePkce() async {
+    syncBusy = true;
+    syncError = '';
+    notifyListeners();
+    try {
+      await DriveSyncService.connectPkceLoopback(syncAuth);
+      await _persistSync();
+      await syncNow(force: true);
+    } catch (e) {
+      syncError = e.toString().replaceFirst('Exception: ', '');
+      syncBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<SyncRunResult?> syncNow({bool force = false}) async {
+    if (!syncAuth.isConnected || syncBusy) return null;
+    syncBusy = true;
+    syncError = '';
+    notifyListeners();
+    try {
+      if (!syncMeta.initialized) {
+        takeSnapshot('Antes de primera sincronización');
+      }
+      final res = await DriveSyncService.runSync(
+        state: state,
+        auth: syncAuth,
+        meta: syncMeta,
+        fileName: syncFileName,
+        force: force,
+      );
+      period = state.settings.period.clamp(1, state.settings.nper);
+      _syncSelection();
+      syncBusy = false;
+      await _persist();
+      await _persistSync();
+      return res;
+    } catch (e) {
+      syncError = e.toString().replaceFirst('Exception: ', '');
+      syncMeta.log.insert(0, {
+        'at': DateTime.now().millisecondsSinceEpoch,
+        'kind': 'err',
+        'msg': syncError,
+      });
+      syncBusy = false;
+      await _persistSync();
+      return null;
+    }
+  }
+
+  Future<void> disconnectGoogleDrive() async {
+    syncAuth = SyncAuth(
+      clientId: syncAuth.clientId,
+      clientSecret: syncAuth.clientSecret,
+      mode: syncAuth.mode,
+      tag: syncAuth.tag,
+    );
+    syncMeta = SyncMeta();
+    syncError = '';
+    await _persistSync();
+  }
+
+  void clearSyncConflicts() {
+    syncMeta.conflicts.clear();
+    _persistSync();
   }
 
   void setOrderMode(String mode) {

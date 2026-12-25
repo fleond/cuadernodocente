@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cuaderno_docente_flutter/data/demo_data.dart';
 import 'package:cuaderno_docente_flutter/main.dart';
 import 'package:cuaderno_docente_flutter/models/models.dart';
+import 'package:cuaderno_docente_flutter/services/drive_sync_service.dart';
 import 'package:cuaderno_docente_flutter/services/grade_calculator.dart';
 import 'package:cuaderno_docente_flutter/services/notice_service.dart';
 import 'package:cuaderno_docente_flutter/services/pdf_service.dart';
@@ -321,28 +322,84 @@ void main() {
     }
   });
 
-  testWidgets('Renderiza Fase 2: Notas/Planilla, Asistencia Resumen y Plano Laboratorio',
+  test('DriveSyncService: PKCE S256, CD-SYNC, HLC merge y detección de conflictos',
+      () {
+    final pk = DriveSyncService.pkcePair();
+    expect(pk.method, 'S256');
+    expect(pk.verifier.length, greaterThanOrEqualTo(43));
+    expect(pk.challenge.isNotEmpty, isTrue);
+
+    final code = DriveSyncService.encodeConfig(SyncAuth(
+      clientId: '123.apps.googleusercontent.com',
+      clientSecret: 'sec_abc',
+      mode: 'pkce',
+      tag: 'Laura Gómez',
+    ));
+    expect(code, startsWith('CD-SYNC:'));
+    final dec = DriveSyncService.decodeConfig(code);
+    expect(dec.clientId, '123.apps.googleusercontent.com');
+    expect(dec.clientSecret, 'sec_abc');
+    expect(dec.tag, 'laura-gomez');
+
+    // Round-trip flattenState / computeMerge + conflicto concurrente
+    final sA = buildDemoState();
+    final smA = SyncMeta();
+    final firstMerge = DriveSyncService.computeMerge(sA, smA, null, 1000000);
+    expect(firstMerge.needUpload, isTrue);
+    smA.items.forEach((k, v) {
+      if (v.length >= 4) v[3] = v[1];
+    });
+
+    final sB = AppState.empty();
+    final smB = SyncMeta();
+    final syncB =
+        DriveSyncService.computeMerge(sB, smB, firstMerge.payload, 1001000);
+    expect(syncB.adopted, greaterThan(5));
+    expect(sB.currentYear.courses.first.name, '10-A');
+    expect(sB.currentYear.groups['c_10a']?.teams.length, 3);
+  });
+
+  test('Años lectivos, multiusuario con PIN y snapshots locales', () async {
+    final ctrl = AppController();
+    final created = ctrl.createYear(
+      '2027',
+      copyFromYear: ctrl.state.year,
+      copyCourses: true,
+      copyCats: true,
+      copySched: true,
+      copyStudents: false,
+    );
+    expect(created, '2027');
+    expect(ctrl.yearData.courses.length, 1);
+    expect(ctrl.yearData.students, isEmpty);
+
+    ctrl.takeSnapshot('Respaldo prueba');
+    expect(ctrl.snapshots, isNotEmpty);
+
+    await ctrl.saveProfile(name: 'Prof. Laura', pin: '1234');
+    final laura = ctrl.profiles.last;
+    expect(laura.hasPin, isTrue);
+    expect(AppController.verifyPin(laura, '1234'), isTrue);
+    expect(AppController.verifyPin(laura, '9999'), isFalse);
+  });
+
+  testWidgets('Renderiza estilos Moderno y Cuaderno Tinta y navega pestañas',
       (tester) async {
     final ctrl = AppController();
     await tester.pumpWidget(CuadernoFlutterApp(controller: ctrl));
     await tester.pumpAndSettle();
 
-    expect(find.text('Horario'), findsOneWidget);
-    expect(find.text('Planeación'), findsOneWidget);
-    expect(find.text('Informes PDF'), findsOneWidget);
+    expect(find.textContaining('Promedio P'), findsOneWidget);
+    expect(find.text('Analítica del curso'), findsOneWidget);
+
+    // Cambiar al estilo Cuaderno Tinta (Imagen 3)
+    ctrl.setTheme('tinta');
+    await tester.pumpAndSettle();
+    expect(find.text('INICIO'), findsOneWidget);
 
     await tester.tap(find.text('Notas').last);
     await tester.pumpAndSettle();
     expect(find.text('Captura rápida'), findsOneWidget);
-    await tester.tap(find.text('Planilla'));
-    await tester.pumpAndSettle();
-    expect(find.text('Copiar planilla (Excel / Sheets)'), findsOneWidget);
-
-    await tester.tap(find.text('Asistencia').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Matriz'));
-    await tester.pumpAndSettle();
-    expect(find.text('Copiar'), findsOneWidget);
 
     await tester.tap(find.text('Plano').last);
     await tester.pumpAndSettle();

@@ -947,7 +947,10 @@ class AppSettings {
   List<String> pstart;
   String pdfObs;
   Map<String, bool> avisosCfg;
-  String themeId; // claro, oscuro, sepia, contraste
+  String themeId; // moderno, tinta, sepia, claro, oscuro, contraste, matrix, bladerunner, ambar, synthwave
+  String accentKey; // indigo, verde, azul, coral, morado, ambar, cian, grafito
+  double textScale; // 0.9 .. 1.2
+  int keepSnaps;
 
   AppSettings({
     this.docente = '',
@@ -966,7 +969,10 @@ class AppSettings {
     List<String>? pstart,
     this.pdfObs = '',
     Map<String, bool>? avisosCfg,
-    this.themeId = 'sepia',
+    this.themeId = 'moderno',
+    this.accentKey = 'indigo',
+    this.textScale = 1.0,
+    this.keepSnaps = 10,
   })  : pstart = pstart ?? ['01-15', '04-06', '07-06', '09-28'],
         avisosCfg = avisosCfg ??
             {
@@ -981,20 +987,25 @@ class AppSettings {
 
   factory AppSettings.fromJson(Map<String, dynamic>? j) {
     if (j == null) return AppSettings();
-    String th = 'sepia';
-    if (j['tema'] is Map && j['tema']['id'] != null) {
-      final legacy = j['tema']['id'].toString();
-      if (legacy == 'oscuro') {
-        th = 'oscuro';
-      } else if (legacy == 'claro') {
-        th = 'claro';
-      } else if (legacy == 'alto' || legacy == 'contraste') {
-        th = 'contraste';
-      } else {
-        th = 'sepia';
+    String th = 'moderno';
+    String acc = 'indigo';
+    double scale = 1.0;
+    if (j['tema'] is Map) {
+      final tMap = j['tema'] as Map;
+      if (tMap['id'] != null) {
+        final legacy = tMap['id'].toString();
+        th = legacy == 'alto' ? 'contraste' : legacy;
+      }
+      if (tMap['acc'] != null) acc = tMap['acc'].toString();
+      if (tMap['size'] is num) {
+        scale = ((tMap['size'] as num).toDouble() / 100.0).clamp(0.85, 1.25);
       }
     } else if (j['themeId'] != null) {
       th = j['themeId'].toString();
+      if (j['accentKey'] != null) acc = j['accentKey'].toString();
+      if (j['textScale'] is num) {
+        scale = (j['textScale'] as num).toDouble().clamp(0.85, 1.25);
+      }
     }
     final rawPstart = (j['pstart'] is List)
         ? (j['pstart'] as List).map((e) => e.toString()).toList()
@@ -1032,6 +1043,9 @@ class AppSettings {
       pdfObs: (j['pdfObs'] ?? '').toString(),
       avisosCfg: rawAv,
       themeId: th,
+      accentKey: acc,
+      textScale: scale,
+      keepSnaps: (j['keep'] is num) ? (j['keep'] as num).toInt().clamp(1, 30) : 10,
     );
   }
 
@@ -1052,7 +1066,94 @@ class AppSettings {
         'pstart': pstart,
         'pdfObs': pdfObs,
         'avisos': avisosCfg,
+        'keep': keepSnaps,
         'themeId': themeId,
+        'accentKey': accentKey,
+        'textScale': textScale,
+        'tema': {
+          'id': themeId,
+          'acc': accentKey,
+          'size': (textScale * 100).round(),
+        },
+      };
+}
+
+class UserProfile {
+  final String id;
+  final String name;
+  final String pinHash;
+  final String salt;
+  final int created;
+
+  const UserProfile({
+    required this.id,
+    required this.name,
+    this.pinHash = '',
+    this.salt = '',
+    this.created = 0,
+  });
+
+  bool get hasPin => pinHash.isNotEmpty;
+
+  String get initials {
+    final parts = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final ini = parts.take(2).map((w) => w[0].toUpperCase()).join();
+    return ini.isEmpty ? 'D' : ini;
+  }
+
+  UserProfile copyWith({String? name, String? pinHash, String? salt}) =>
+      UserProfile(
+        id: id,
+        name: name ?? this.name,
+        pinHash: pinHash ?? this.pinHash,
+        salt: salt ?? this.salt,
+        created: created,
+      );
+
+  factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
+        id: (j['id'] ?? 'main').toString(),
+        name: (j['name'] ?? 'Usuario principal').toString(),
+        pinHash: (j['pin'] ?? '').toString(),
+        salt: (j['salt'] ?? '').toString(),
+        created: (j['created'] is num) ? (j['created'] as num).toInt() : 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        if (pinHash.isNotEmpty) 'pin': pinHash,
+        if (salt.isNotEmpty) 'salt': salt,
+        'created': created,
+      };
+}
+
+class LocalSnapshot {
+  final String id;
+  final int ts;
+  final String label;
+  final String json;
+
+  const LocalSnapshot({
+    required this.id,
+    required this.ts,
+    required this.label,
+    required this.json,
+  });
+
+  int get size => json.length;
+
+  factory LocalSnapshot.fromJson(Map<String, dynamic> j) => LocalSnapshot(
+        id: (j['id'] ?? genUid()).toString(),
+        ts: (j['ts'] is num) ? (j['ts'] as num).toInt() : 0,
+        label: (j['label'] ?? 'Copia').toString(),
+        json: (j['json'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'ts': ts,
+        'label': label,
+        'json': json,
       };
 }
 

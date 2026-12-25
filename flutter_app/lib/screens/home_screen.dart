@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../services/grade_calculator.dart';
 import '../state/app_controller.dart';
+import '../theme/app_theme.dart';
+import '../widgets/analytics_widgets.dart';
 import 'observer_screen.dart';
 import 'planner_screen.dart';
 import 'recoveries_screen.dart';
@@ -8,6 +10,7 @@ import 'reports_screen.dart';
 import 'roulette_screen.dart';
 import 'schedule_screen.dart';
 import 'students_screen.dart';
+import 'users_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   final AppController ctrl;
@@ -22,6 +25,8 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final themeId = ctrl.state.settings.themeId;
+    final isInk = AppTheme.isMinimalInk(themeId);
     final course = ctrl.currentCourse;
 
     if (course == null) {
@@ -57,58 +62,332 @@ class HomeScreen extends StatelessWidget {
     }
 
     final students = ctrl.currentStudents;
-    final avg =
-        GradeCalculator.courseAverage(ctrl.yearData, course.id, ctrl.period);
+    final avg = GradeCalculator.courseAverage(
+      ctrl.yearData,
+      course.id,
+      ctrl.period,
+      passMark: ctrl.state.settings.pass,
+      absMin: ctrl.state.settings.absMin,
+    );
     final risk = GradeCalculator.atRiskStudents(
       ctrl.yearData,
       course.id,
       ctrl.period,
       ctrl.state.settings.pass,
+      absMin: ctrl.state.settings.absMin,
+      settings: ctrl.state.settings,
     );
+    final gradedCount = students.where((s) {
+      return GradeCalculator.finalGrade(
+            ctrl.yearData,
+            s.id,
+            course.id,
+            ctrl.period,
+            passMark: ctrl.state.settings.pass,
+            absMin: ctrl.state.settings.absMin,
+          ) !=
+          null;
+    }).length;
+    final passedCount = (gradedCount - risk.length).clamp(0, gradedCount);
+    final passRatio = gradedCount > 0 ? passedCount / gradedCount : 0.0;
+
     final att = GradeCalculator.attendanceForDate(
       ctrl.yearData,
       course.id,
       ctrl.selectedDate,
     );
-    final obsCount = ctrl.observationsForCurrentCourse().length;
+    final attRatio =
+        students.isNotEmpty ? (att.present + att.late) / students.length : 0.0;
+
     final pendingNotices = ctrl.pendingNotices;
     final curClass = ctrl.currentOrNextClass();
     final courseNames = {for (final c in ctrl.yearData.courses) c.id: c.name};
+    final cats = ctrl.currentCategories;
+    final docente = ctrl.state.settings.docente.isEmpty
+        ? ctrl.activeProfile.name
+        : ctrl.state.settings.docente;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
       children: [
-        if (pendingNotices.isNotEmpty)
-          Card(
-            color: const Color(0xFFFEF3C7),
-            margin: const EdgeInsets.only(bottom: 10),
-            child: ListTile(
-              dense: true,
-              leading: const Icon(
-                Icons.notifications_active_outlined,
-                color: Color(0xFF8A4B00),
-              ),
-              title: Text(
-                '${pendingNotices.length} aviso(s) listos para enviar a acudientes',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF8A4B00),
-                ),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFF8A4B00)),
+        // Cabecera estilo Imagen 1 (avatar + saludo + campana de avisos)
+        Row(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(24),
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ReportsScreen(ctrl: ctrl, initialTab: 'av'),
+                MaterialPageRoute(builder: (_) => UsersScreen(ctrl: ctrl)),
+              ),
+              child: CircleAvatar(
+                radius: 21,
+                backgroundColor: cs.primary,
+                foregroundColor: cs.onPrimary,
+                child: Text(
+                  ctrl.activeProfile.initials,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Año ${ctrl.state.year} · Periodo ${ctrl.period}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    docente,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton.filledTonal(
+                  tooltip: 'Avisos pendientes',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          ReportsScreen(ctrl: ctrl, initialTab: 'av'),
+                    ),
+                  ),
+                  icon: const Icon(Icons.notifications_outlined),
+                ),
+                if (pendingNotices.isNotEmpty)
+                  Positioned(
+                    right: 4,
+                    top: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEC6B56),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${pendingNotices.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Selector de cursos en chips
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: ctrl.yearData.courses.map((c) {
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(c.name),
+                  selected: c.id == course.id,
+                  onSelected: (_) => ctrl.selectCourse(c.id),
+                ),
+              );
+            }).toList(),
           ),
-        if (curClass != null)
+        ),
+        const SizedBox(height: 12),
+
+        // Tarjeta Hero principal (Gradiente Fintech Imagen 1 / Tinta sólida Imagen 3)
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: AppTheme.heroGradient(themeId, cs),
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: isInk
+                ? null
+                : [
+                    BoxShadow(
+                      color: cs.primary.withValues(alpha: 0.22),
+                      blurRadius: 16,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${course.subject.isEmpty ? "Asignatura" : course.subject} · ${course.name}',
+                      style: TextStyle(
+                        color: cs.onPrimary.withValues(alpha: 0.85),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${students.length} est.',
+                      style: TextStyle(
+                        color: cs.onPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    GradeCalculator.formatNote(avg),
+                    style: TextStyle(
+                      color: cs.onPrimary,
+                      fontSize: 36,
+                      fontWeight: FontWeight.w900,
+                      height: 1.05,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Text(
+                      'Promedio P${ctrl.period}',
+                      style: TextStyle(
+                        color: cs.onPrimary.withValues(alpha: 0.82),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _HeroStatPill(
+                      label: 'Aprobados',
+                      value: '$passedCount / $gradedCount',
+                      accent: isInk ? Colors.white : const Color(0xFF4ADE80),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _HeroStatPill(
+                      label: 'En riesgo',
+                      value: '${risk.length}',
+                      accent: isInk ? Colors.white : const Color(0xFFFCA5A5),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _HeroStatPill(
+                      label: 'Hoy pres.',
+                      value: '${att.present}/${students.length}',
+                      accent: isInk ? Colors.white : const Color(0xFF93C5FD),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: passRatio,
+                  minHeight: 7,
+                  backgroundColor: Colors.white.withValues(alpha: 0.2),
+                  valueColor: AlwaysStoppedAnimation(
+                    isInk ? Colors.white : const Color(0xFF34D399),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                '${(passRatio * 100).round()} % del curso aprobando el periodo ${ctrl.period}',
+                style: TextStyle(
+                  color: cs.onPrimary.withValues(alpha: 0.85),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 4 acciones rápidas (Círculos Fintech Imagen 1 / Cuadrados minimalistas Imagen 3)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _CircleAction(
+              icon: Icons.fact_check_outlined,
+              label: 'Asistencia',
+              color: isInk ? cs.primary : const Color(0xFF1EB980),
+              outlined: isInk,
+              onTap: () => onNavigateTab(2),
+            ),
+            _CircleAction(
+              icon: Icons.grade_outlined,
+              label: 'Notas',
+              color: isInk ? cs.primary : cs.primary,
+              outlined: isInk,
+              onTap: () => onNavigateTab(1),
+            ),
+            _CircleAction(
+              icon: Icons.event_seat_outlined,
+              label: 'Plano',
+              color: isInk ? cs.primary : const Color(0xFFEC6B56),
+              outlined: isInk,
+              onTap: () => onNavigateTab(3),
+            ),
+            _CircleAction(
+              icon: Icons.casino_outlined,
+              label: 'Ruleta',
+              color: isInk ? cs.primary : const Color(0xFFE5B54F),
+              outlined: isInk,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => RouletteScreen(ctrl: ctrl)),
+              ),
+            ),
+          ],
+        ),
+
+        if (curClass != null) ...[
+          const SizedBox(height: 14),
           Card(
-            margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
-              dense: true,
-              leading: Icon(Icons.schedule, color: cs.primary),
+              leading: CircleAvatar(
+                backgroundColor: cs.primaryContainer,
+                child: Icon(Icons.schedule, color: cs.onPrimaryContainer),
+              ),
               title: Text(
                 '${curClass.isNow ? "Clase en curso" : "Siguiente clase"}: ${courseNames[curClass.block.courseId] ?? "Curso"}',
                 style: const TextStyle(fontWeight: FontWeight.w800),
@@ -116,7 +395,7 @@ class HomeScreen extends StatelessWidget {
               subtitle: Text(
                 '${curClass.block.start}–${curClass.block.end}${curClass.block.room.isNotEmpty ? " · ${curClass.block.room}" : ""}',
               ),
-              trailing: TextButton(
+              trailing: FilledButton.tonal(
                 onPressed: () {
                   ctrl.selectCourse(curClass.block.courseId);
                   onNavigateTab(2);
@@ -125,152 +404,155 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ),
-        Text(
-          'Año ${ctrl.state.year} · Periodo ${ctrl.period}',
-          style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
-        ),
-        if (ctrl.state.settings.docente.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(
-            'Hola, ${ctrl.state.settings.docente}',
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-          ),
         ],
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: ctrl.yearData.courses.map((c) {
-              final selected = c.id == course.id;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(c.name),
-                  selected: selected,
-                  onSelected: (_) => ctrl.selectCourse(c.id),
-                ),
-              );
-            }).toList(),
-          ),
+
+        // Analíticas visuales adaptadas al tema (Imagen 1 & Imagen 3)
+        const SizedBox(height: 16),
+        const Text(
+          'Analítica del curso',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
         ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: cs.primary,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'CURSO SELECCIONADO',
-                style: TextStyle(
-                  color: cs.onPrimary.withValues(alpha: 0.8),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${course.subject.isEmpty ? "Asignatura" : course.subject} · ${course.name}',
-                style: TextStyle(
-                  color: cs.onPrimary,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                '${students.length} estudiantes · Promedio P${ctrl.period}: ${GradeCalculator.formatNote(avg)}',
-                style: TextStyle(color: cs.onPrimary.withValues(alpha: 0.9)),
-              ),
-              const SizedBox(height: 14),
-              Row(
+        const SizedBox(height: 8),
+
+        if (isInk)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  Expanded(
-                    child: FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: cs.surface,
-                        foregroundColor: cs.primary,
-                      ),
-                      onPressed: () => onNavigateTab(2),
-                      child: const Text('Tomar asistencia'),
-                    ),
+                  MinimalProgressCircle(
+                    title: 'Aprobación',
+                    centerText: '$passedCount/$gradedCount',
+                    progress: passRatio,
+                    color: cs.primary,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: cs.onPrimary,
-                        side: BorderSide(color: cs.onPrimary, width: 1.5),
-                      ),
-                      onPressed: () => onNavigateTab(1),
-                      child: const Text('Ver notas'),
-                    ),
+                  MinimalProgressCircle(
+                    title: 'Asistencia hoy',
+                    centerText: '${att.present}/${students.length}',
+                    progress: attRatio,
+                    color: cs.primary,
+                  ),
+                  MinimalProgressCircle(
+                    title: 'Observador',
+                    centerText: '${ctrl.observationsForCurrentCourse().length}',
+                    progress: (ctrl.observationsForCurrentCourse().length / 10)
+                        .clamp(0.0, 1.0),
+                    color: cs.primary,
                   ),
                 ],
               ),
+            ),
+          )
+        else ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Meta de aprobación',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  SemiCircleGauge(
+                    progress: passRatio,
+                    centerValue: '${(passRatio * 100).round()}%',
+                    caption: '$passedCount de $gradedCount aprobando',
+                    color: cs.primary,
+                    trackColor: cs.surfaceContainerHighest,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          DonutStatsCard(
+            title: 'Asistencia de hoy (${ctrl.selectedDate})',
+            centerLabel: '${(attRatio * 100).round()}%',
+            centerSub: 'Presentes',
+            segments: [
+              DonutSegment(
+                label: 'Presentes',
+                value: att.present.toDouble(),
+                color: const Color(0xFF1EB980),
+              ),
+              DonutSegment(
+                label: 'Faltas',
+                value: att.absent.toDouble(),
+                color: const Color(0xFFEC6B56),
+              ),
+              DonutSegment(
+                label: 'Retardos',
+                value: att.late.toDouble(),
+                color: const Color(0xFFE5B54F),
+              ),
+              DonutSegment(
+                label: 'Evasiones',
+                value: att.skipped.toDouble(),
+                color: cs.primary,
+              ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _KpiTile(
-                label: 'Promedio',
-                value: GradeCalculator.formatNote(avg),
-                color: cs.primaryContainer,
-                textColor: cs.onPrimaryContainer,
+        ],
+
+        if (cats.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Desempeño por categoría',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  ...List.generate(cats.length, (i) {
+                    final k = cats[i];
+                    final vals = students
+                        .map((s) => GradeCalculator.categoryAverage(
+                              ctrl.yearData,
+                              s.id,
+                              course.id,
+                              k.id,
+                              ctrl.period,
+                              absMin: ctrl.state.settings.absMin,
+                            ))
+                        .whereType<double>()
+                        .toList();
+                    final cAvg = vals.isEmpty
+                        ? null
+                        : vals.reduce((a, b) => a + b) / vals.length;
+                    return CategoryBarRow(
+                      label: k.name,
+                      average: cAvg,
+                      color: isInk
+                          ? cs.primary
+                          : AppTheme.teamColors[i % AppTheme.teamColors.length],
+                      segmented: isInk,
+                    );
+                  }),
+                ],
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _KpiTile(
-                label: 'En riesgo',
-                value: '${risk.length}',
-                color: risk.isEmpty
-                    ? cs.secondaryContainer
-                    : cs.errorContainer,
-                textColor: risk.isEmpty
-                    ? cs.onSecondaryContainer
-                    : cs.onErrorContainer,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _KpiTile(
-                label: 'Presentes',
-                value: '${att.present}/${students.length}',
-                color: cs.tertiaryContainer,
-                textColor: cs.onTertiaryContainer,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _KpiTile(
-                label: 'Observador',
-                value: '$obsCount',
-                color: cs.surfaceContainerHighest,
-                textColor: cs.onSurface,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
+          ),
+        ],
+
+        const SizedBox(height: 16),
         const Text(
-          'Accesos rápidos',
+          'Módulos',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
         GridView.count(
-          crossAxisCount: MediaQuery.of(context).size.width > 700 ? 4 : 2,
+          crossAxisCount: MediaQuery.of(context).size.width > 700 ? 3 : 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
-          childAspectRatio: 2.3,
+          childAspectRatio: 2.4,
           children: [
             _QuickCard(
               icon: Icons.schedule_outlined,
@@ -297,50 +579,25 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             _QuickCard(
-              icon: Icons.event_seat_outlined,
-              label: 'Plano y lab.',
-              onTap: () => onNavigateTab(3),
-            ),
-            _QuickCard(
               icon: Icons.policy_outlined,
               label: 'Observador',
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ObserverScreen(ctrl: ctrl),
-                ),
+                MaterialPageRoute(builder: (_) => ObserverScreen(ctrl: ctrl)),
               ),
             ),
             _QuickCard(
               icon: Icons.people_outline,
               label: 'Estudiantes',
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => StudentsScreen(ctrl: ctrl),
-                ),
-              ),
-            ),
-            _QuickCard(
-              icon: Icons.casino_outlined,
-              label: 'Ruleta',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => RouletteScreen(ctrl: ctrl),
-                ),
+                MaterialPageRoute(builder: (_) => StudentsScreen(ctrl: ctrl)),
               ),
             ),
             _QuickCard(
               icon: Icons.trending_up,
               label: 'Nivelaciones',
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => RecoveriesScreen(ctrl: ctrl),
-                ),
+                MaterialPageRoute(builder: (_) => RecoveriesScreen(ctrl: ctrl)),
               ),
-            ),
-            _QuickCard(
-              icon: Icons.palette_outlined,
-              label: 'Temas e importar',
-              onTap: () => onNavigateTab(4),
             ),
           ],
         ),
@@ -349,47 +606,97 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _KpiTile extends StatelessWidget {
+class _HeroStatPill extends StatelessWidget {
   final String label;
   final String value;
-  final Color color;
-  final Color textColor;
+  final Color accent;
 
-  const _KpiTile({
+  const _HeroStatPill({
     required this.label,
     required this.value,
-    required this.color,
-    required this.textColor,
+    required this.accent,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: textColor,
-            ),
-          ),
           Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              color: Colors.white.withValues(alpha: 0.78),
+              fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              color: textColor,
             ),
-            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              color: accent,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CircleAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool outlined;
+  final VoidCallback onTap;
+
+  const _CircleAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.outlined,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: SizedBox(
+        width: 74,
+        child: Column(
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: outlined ? Colors.white : color,
+                borderRadius: BorderRadius.circular(outlined ? 16 : 28),
+                border: outlined ? Border.all(color: color, width: 1.4) : null,
+              ),
+              child: Icon(
+                icon,
+                color: outlined ? color : Colors.white,
+                size: 24,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -411,7 +718,7 @@ class _QuickCard extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
