@@ -143,12 +143,57 @@ class GradeCalculator {
     return settings.fmtn == 'an' ? '${p.n} ${p.a}' : s.name;
   }
 
+  static String _foldEs(String input) {
+    final s = input.toLowerCase();
+    final sb = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      switch (s[i]) {
+        case 'á':
+        case 'à':
+        case 'ä':
+        case 'â':
+          sb.write('a');
+          break;
+        case 'é':
+        case 'è':
+        case 'ë':
+        case 'ê':
+          sb.write('e');
+          break;
+        case 'í':
+        case 'ì':
+        case 'ï':
+        case 'î':
+          sb.write('i');
+          break;
+        case 'ó':
+        case 'ò':
+        case 'ö':
+        case 'ô':
+          sb.write('o');
+          break;
+        case 'ú':
+        case 'ù':
+        case 'ü':
+        case 'û':
+          sb.write('u');
+          break;
+        case 'ñ':
+          sb.write('n\u007f');
+          break;
+        default:
+          sb.write(s[i]);
+      }
+    }
+    return sb.toString();
+  }
+
   static String sortKey(Student s, AppSettings settings) {
     final p = splitName(s, settings);
     if (settings.orden == 'apellido') {
-      return '${p.a} ${p.n}'.toLowerCase();
+      return _foldEs('${p.a} ${p.n}');
     }
-    return (p.a.isNotEmpty ? '${p.n} ${p.a}' : s.name).toLowerCase();
+    return _foldEs(p.a.isNotEmpty ? '${p.n} ${p.a}' : s.name);
   }
 
   static List<Student> studentsFor(
