@@ -939,13 +939,11 @@ class DriveSyncService {
       meta.initialized = true;
       meta.dirty = false;
       meta.lastSync = DateTime.now().millisecondsSinceEpoch;
-      if (primaryMeta != null) {
-        meta.remoteRev = (primaryMeta['headRevisionId'] ??
-                primaryMeta['version'] ??
-                primaryMeta['modifiedTime'] ??
-                '')
-            .toString();
-      }
+      meta.remoteRev = (primaryMeta['headRevisionId'] ??
+              primaryMeta['version'] ??
+              primaryMeta['modifiedTime'] ??
+              '')
+          .toString();
       meta.log.insert(0, {
         'at': meta.lastSync,
         'kind': 'ok',
