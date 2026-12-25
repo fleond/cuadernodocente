@@ -78,16 +78,23 @@ AppState buildDemoState() {
     }
   }
 
-  final dayMap = <String, AttendanceEntry>{};
-  for (var i = 0; i < students.length; i++) {
-    final status = i == 3 ? 'A' : (i == 1 ? 'R' : 'P');
-    dayMap[students[i].id] = AttendanceEntry(
-      status: status,
-      uniform: i == 1,
-      uniformNote: i == 1 ? 'Sin chaqueta' : '',
-    );
+  final now = DateTime.now();
+  final courseAtt = <String, Map<String, AttendanceEntry>>{};
+  for (var b = 0; b < 4; b++) {
+    final dt = GradeCalculator.todayIso(now.subtract(Duration(days: b * 2)));
+    final dayMap = <String, AttendanceEntry>{};
+    for (var i = 0; i < students.length; i++) {
+      final status = (i == 3 && b < 3) ? 'A' : ((i == 1 && b == 0) ? 'R' : 'P');
+      dayMap[students[i].id] = AttendanceEntry(
+        status: status,
+        excuse: (i == 3 && b == 2) ? 'Cita médica' : null,
+        uniform: i == 1 && b < 2,
+        uniformNote: i == 1 ? 'Sin chaqueta' : '',
+      );
+    }
+    courseAtt[dt] = dayMap;
   }
-  y.att[course.id] = {today: dayMap};
+  y.att[course.id] = courseAtt;
 
   y.obs.addAll([
     Observation(

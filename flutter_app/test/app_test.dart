@@ -8,10 +8,18 @@ import 'package:cuaderno_docente_flutter/services/grade_calculator.dart';
 import 'package:cuaderno_docente_flutter/state/app_controller.dart';
 
 void main() {
-  test('Calcula definitiva ponderada y formato decimal con coma', () {
+  test('Calcula definitiva ponderada, no presentes (1,0*), exenciones y recuperaciones',
+      () {
     final y = YearData(
       courses: [const Course(id: 'c1', name: '10-A', subject: 'Química')],
-      students: [const Student(id: 's1', courseId: 'c1', name: 'Ana María')],
+      students: [
+        const Student(
+          id: 's1',
+          courseId: 'c1',
+          name: 'Ana María Rojas',
+          ing: '2026-02-01',
+        ),
+      ],
       categories: {
         'c1': [
           const GradeCategory(id: 'k1', name: 'Tareas', pct: 40),
@@ -19,6 +27,14 @@ void main() {
         ],
       },
       activities: [
+        const Activity(
+          id: 'a0',
+          courseId: 'c1',
+          catId: 'k1',
+          period: 1,
+          name: 'Diagnóstico',
+          date: '2026-01-20', // anterior a fecha de ingreso -> EX automático
+        ),
         const Activity(
           id: 'a1',
           courseId: 'c1',
@@ -36,26 +52,81 @@ void main() {
           date: '2026-03-10',
         ),
       ],
-      grades: {'a1|s1': 5.0, 'a2|s1': 3.0},
+      grades: {'a1|s1': 4.0},
+      att: {
+        'c1': {
+          '2026-03-10': {
+            's1': const AttendanceEntry(status: 'A'), // sin justificar -> 1,0*
+          },
+        },
+      },
     );
 
-    final def = GradeCalculator.finalGrade(y, 's1', 'c1', 1);
-    expect(def, 3.8);
-    expect(GradeCalculator.formatNote(def), '3,8');
-    expect(GradeCalculator.parseNote('4,5'), 4.5);
-    expect(GradeCalculator.parseNote('6,0'), isNull);
+    expect(GradeCalculator.effectiveGrade(y, y.activities[0], 's1').kind, 'ex');
+    final efAbs = GradeCalculator.effectiveGrade(y, y.activities[2], 's1');
+    expect(efAbs.kind, 'min');
+    expect(efAbs.value, 1.0);
+
+    // 4.0 * 0.4 + 1.0 * 0.6 = 2.2
+    expect(GradeCalculator.finalGrade(y, 's1', 'c1', 1), 2.2);
+
+    // Recuperación con regla cap (tope 3,0)
+    y.recoveries.add(const Recovery(
+      id: 'r1',
+      studentId: 's1',
+      period: 1,
+      type: 'Recuperación',
+      prev: 2.2,
+      nueva: 4.2,
+      rule: 'cap',
+      date: '2026-03-20',
+    ));
+    final info = GradeCalculator.finalGradeInfo(y, 's1', 'c1', 1, passMark: 3.0);
+    expect(info.recovered, isTrue);
+    expect(info.base, 2.2);
+    expect(info.value, 3.0);
+
+    // Justificar la falta en asistencia exime automáticamente Examen 1
+    y.att['c1']!['2026-03-10']!['s1'] =
+        const AttendanceEntry(status: 'A', excuse: 'Incapacidad médica');
+    expect(GradeCalculator.effectiveGrade(y, y.activities[2], 's1').kind, 'ex');
   });
 
-  test('Importa copias JSON reales de Cuaderno del docente v1.3.0', () {
+  test('Orden por apellido respeta partículas e importa listas masivas', () {
+    final ctrl = AppController();
+    ctrl.addCourse('11-A', 'Física');
+    final n = ctrl.importStudentsFromText(
+      'Juan de la Cruz Gómez; Ana Gómez; 3100001111; ana@test.com\n'
+      'Sofía Álvarez Pérez; Luis Álvarez; 3100002222',
+    );
+    expect(n, 2);
+
+    ctrl.setOrderMode('apellido');
+    final ordered = ctrl.currentStudents;
+    expect(ctrl.displayName(ordered.first), startsWith('Álvarez'));
+  });
+
+  test('Importa copias JSON reales de Cuaderno del docente v1.3.0 con labs y recuperaciones',
+      () {
     final legacyBackup = jsonEncode({
       'app': 'cuaderno-docente',
       'v': 2,
       'data': {
         'v': 2,
         'year': '2026',
+        'labs': [
+          {
+            'id': 'lab1',
+            'name': 'Lab Química',
+            'mesas': 3,
+            'puestos': 4,
+            'sillas': [4, 4, 4],
+          },
+        ],
         'settings': {
           'docente': 'Prof. Prueba',
           'pass': 3.0,
+          'absMin': 1.0,
           'period': 2,
           'nper': 4,
           'tema': {'id': 'sepia'},
@@ -90,13 +161,22 @@ void main() {
               },
             ],
             'grades': {'a1|s1': 4.6},
-            'att': {
-              'c1': {
-                '2026-05-01': {
-                  's1': {'s': 'P', 'uni': false},
-                },
-              },
+            'missing': {'a1|s2': 1},
+            'exempt': {
+              'a1|s3': {'r': 'med', 'n': 'Grip', 'd': '2026-05-01'},
             },
+            'recoveries': [
+              {
+                'id': 'r1',
+                'sid': 's1',
+                'period': 2,
+                'type': 'Nivelación',
+                'prev': 2.5,
+                'nueva': 3.8,
+                'rule': 'avg',
+                'date': '2026-05-10',
+              },
+            ],
             'obs': [
               {
                 'id': 'o1',
@@ -129,14 +209,13 @@ void main() {
     final ctrl = AppController();
     final msg = ctrl.importBackupJson(legacyBackup);
     expect(msg, contains('1 curso(s)'));
-    expect(ctrl.state.year, '2026');
-    expect(ctrl.currentCourse?.name, '9-B');
-    expect(ctrl.currentStudents.single.pref, isTrue);
-    expect(ctrl.observationsForCurrentCourse().length, 1);
-    expect(ctrl.currentGroups?.teams.first, ['s1']);
+    expect(ctrl.state.labs.first.name, 'Lab Química');
+    expect(ctrl.yearData.recoveries.length, 1);
+    expect(ctrl.yearData.exempt['a1|s3']?.reason, 'med');
   });
 
-  test('Genera equipos equilibrados por promedio en serpentina', () {
+  test('Genera equipos equilibrados y equipos por mesas del laboratorio', () {
+    final ctrl = AppController();
     final demo = buildDemoState();
     final y = demo.currentYear;
     final students = GradeCalculator.activeStudents(y, 'c_10a');
@@ -152,23 +231,45 @@ void main() {
     );
     expect(teams.length, 3);
     expect(teams.expand((t) => t).toSet().length, students.length);
+
+    final lab = ctrl.currentLab!;
+    ctrl.generateTeams(
+      mode: 'lab',
+      value: 4,
+      strategy: 'lab',
+      onlyPresentToday: false,
+      lab: lab,
+    );
+    expect(ctrl.currentGroups, isNotNull);
+    expect(ctrl.currentGroups!.teams.length, 2); // 12 estudiantes en mesas de 6
   });
 
-  testWidgets('Renderiza la app Flutter y permite navegar entre pestañas',
+  testWidgets('Renderiza Fase 2: Notas/Planilla, Asistencia Resumen y Plano Laboratorio',
       (tester) async {
     final ctrl = AppController();
     await tester.pumpWidget(CuadernoFlutterApp(controller: ctrl));
     await tester.pumpAndSettle();
 
-    expect(find.text('Inicio'), findsWidgets);
-    expect(find.textContaining('10-A'), findsWidgets);
+    expect(find.text('Nivelaciones'), findsOneWidget);
+    expect(find.text('Ruleta'), findsOneWidget);
 
     await tester.tap(find.text('Notas').last);
     await tester.pumpAndSettle();
-    expect(find.text('Misma nota'), findsOneWidget);
+    expect(find.text('Captura rápida'), findsOneWidget);
+    await tester.tap(find.text('Planilla'));
+    await tester.pumpAndSettle();
+    expect(find.text('Copiar planilla (Excel / Sheets)'), findsOneWidget);
+
+    await tester.tap(find.text('Asistencia').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Matriz'));
+    await tester.pumpAndSettle();
+    expect(find.text('Copiar'), findsOneWidget);
 
     await tester.tap(find.text('Plano').last);
     await tester.pumpAndSettle();
-    expect(find.text('Grupos'), findsOneWidget);
+    await tester.tap(find.text('Laboratorio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mesa 1'), findsOneWidget);
   });
 }

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../state/app_controller.dart';
+import 'categories_screen.dart';
 import 'observer_screen.dart';
+import 'recoveries_screen.dart';
+import 'roulette_screen.dart';
 import 'students_screen.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -43,10 +46,49 @@ class MoreScreen extends StatelessWidget {
                   'Estudiantes y cursos',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: const Text('Gestionar cursos, acudientes y puestos preferenciales'),
+                subtitle: const Text('Importar listas, selección múltiple y cursos'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => StudentsScreen(ctrl: ctrl)),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.casino_outlined),
+                title: const Text(
+                  'Ruleta de participación',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Sorteo animado y nota directa'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => RouletteScreen(ctrl: ctrl)),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.trending_up),
+                title: const Text(
+                  'Nivelaciones y recuperaciones',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Reglas institucionales e historial por periodo'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => RecoveriesScreen(ctrl: ctrl)),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.pie_chart_outline),
+                title: const Text(
+                  'Categorías y porcentajes',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Editar pesos y copiar entre cursos'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => CategoriesScreen(ctrl: ctrl)),
                 ),
               ),
             ],
@@ -130,12 +172,12 @@ class MoreScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: const [
                 Text(
-                  'Prototipo Flutter — Fase 1',
+                  'Prototipo Flutter — Fase 2',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Arquitectura modular en Dart (models/, services/, state/, screens/, theme/). Se instala aparte de Cuaderno del docente actual para comparar fluidez, peso y diseño sin afectar tus datos.',
+                  'Incluye núcleo académico completo (categorías, captura rápida, exenciones, no presentes, nivelaciones, planillas TSV, asistencia resumen/matriz, estudiantes avanzados, ruleta animada y laboratorios).',
                 ),
               ],
             ),

@@ -19,9 +19,66 @@ class AttendanceSummary {
     this.unmarked = 0,
     this.uniformIssues = 0,
   });
+
+  int get recorded => present + absent + late + skipped;
+}
+
+class AbsentStatus {
+  final bool isAbsent;
+  final String? source; // 'manual' | 'auto' | null
+
+  const AbsentStatus(this.isAbsent, [this.source]);
+}
+
+class ExemptionStatus {
+  final bool isExempt;
+  final String? source; // 'manual' | 'ing' | 'att'
+  final String reason;
+  final String note;
+
+  const ExemptionStatus({
+    required this.isExempt,
+    this.source,
+    this.reason = '',
+    this.note = '',
+  });
+}
+
+class EffectiveGrade {
+  final double? value;
+  final String? kind; // 'ex' | 'g' | 'min' | null
+  final ExemptionStatus? exemption;
+
+  const EffectiveGrade({this.value, this.kind, this.exemption});
+}
+
+class FinalGradeResult {
+  final double? value;
+  final double? base;
+  final bool recovered;
+  final Recovery? recovery;
+
+  const FinalGradeResult({
+    this.value,
+    this.base,
+    this.recovered = false,
+    this.recovery,
+  });
 }
 
 class GradeCalculator {
+  static const _particles = {
+    'de', 'del', 'la', 'las', 'los', 'y', 'e', 'san', 'santa',
+    'da', 'das', 'do', 'dos', 'di', 'van', 'von',
+  };
+
+  static const Map<String, String> exemptionLabels = {
+    'med': 'Incapacidad médica',
+    'just': 'Ausencia justificada',
+    'tarde': 'Ingresó después del registro',
+    'otro': 'Otro motivo',
+  };
+
   static String todayIso([DateTime? now]) {
     final d = now ?? DateTime.now();
     final m = d.month.toString().padLeft(2, '0');
@@ -42,12 +99,88 @@ class GradeCalculator {
     return (v * 10).round() / 10.0;
   }
 
-  static List<Student> activeStudents(YearData y, String courseId) {
+  static ({String n, String a}) splitName(Student s, AppSettings settings) {
+    final full = s.name.trim();
+    final ap = s.ap.trim();
+    if (ap.isNotEmpty) {
+      var n = full;
+      final lf = full.toLowerCase();
+      final la = ap.toLowerCase();
+      if (lf.startsWith(la)) {
+        n = full.substring(ap.length).trim();
+      } else if (lf.endsWith(la)) {
+        n = full.substring(0, full.length - ap.length).trim();
+      }
+      return (n: n.isEmpty ? full : n, a: ap);
+    }
+    final words = full.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final units = <String>[];
+    var buf = '';
+    for (var i = 0; i < words.length; i++) {
+      final w = words[i];
+      if (_particles.contains(w.toLowerCase()) && i < words.length - 1) {
+        buf += '$w ';
+      } else {
+        units.add('$buf$w');
+        buf = '';
+      }
+    }
+    if (units.length < 2) return (n: full, a: '');
+    final m = min(settings.nap == 1 ? 1 : 2, units.length - 1);
+    if (settings.fmtn == 'an') {
+      return (a: units.sublist(0, m).join(' '), n: units.sublist(m).join(' '));
+    }
+    return (
+      n: units.sublist(0, units.length - m).join(' '),
+      a: units.sublist(units.length - m).join(' '),
+    );
+  }
+
+  static String displayName(Student s, AppSettings settings) {
+    final p = splitName(s, settings);
+    if (p.a.isEmpty) return s.name;
+    if (settings.orden == 'apellido') return '${p.a}, ${p.n}';
+    return settings.fmtn == 'an' ? '${p.n} ${p.a}' : s.name;
+  }
+
+  static String sortKey(Student s, AppSettings settings) {
+    final p = splitName(s, settings);
+    if (settings.orden == 'apellido') {
+      return '${p.a} ${p.n}'.toLowerCase();
+    }
+    return (p.a.isNotEmpty ? '${p.n} ${p.a}' : s.name).toLowerCase();
+  }
+
+  static List<Student> studentsFor(
+    YearData y,
+    String courseId, {
+    AppSettings? settings,
+    bool includeInactive = false,
+  }) {
+    final cfg = settings ?? AppSettings();
     final list = y.students
-        .where((s) => s.courseId == courseId && !s.off)
+        .where((s) => s.courseId == courseId && (includeInactive || !s.off))
         .toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      ..sort((a, b) => sortKey(a, cfg).compareTo(sortKey(b, cfg)));
     return list;
+  }
+
+  static List<Student> activeStudents(
+    YearData y,
+    String courseId, [
+    AppSettings? settings,
+  ]) =>
+      studentsFor(y, courseId, settings: settings, includeInactive: false);
+
+  static int periodOf(String iso, AppSettings settings) {
+    if (iso.length < 10) return settings.period;
+    final md = iso.substring(5);
+    final n = settings.nper.clamp(1, 6);
+    var p = 0;
+    for (var i = 0; i < n && i < settings.pstart.length; i++) {
+      if (md.compareTo(settings.pstart[i]) >= 0) p = i + 1;
+    }
+    return p == 0 ? n : p;
   }
 
   static List<Activity> activitiesFor(
@@ -64,48 +197,204 @@ class GradeCalculator {
         .toList();
   }
 
+  static bool absAuto(YearData y, Activity a, String studentId) {
+    final entry = y.att[a.courseId]?[a.date]?[studentId];
+    return entry != null && (entry.status == 'A' || entry.status == 'E');
+  }
+
+  static AbsentStatus absInfo(YearData y, Activity a, String studentId) {
+    final k = '${a.id}|$studentId';
+    final manual = y.absent[k];
+    if (manual == 1) return const AbsentStatus(true, 'manual');
+    final auto = absAuto(y, a, studentId);
+    if (manual == 0) return const AbsentStatus(false, 'manual');
+    return auto ? const AbsentStatus(true, 'auto') : const AbsentStatus(false);
+  }
+
+  static ExemptionStatus exInfo(YearData y, Activity a, String studentId) {
+    final k = '${a.id}|$studentId';
+    final manual = y.exempt[k];
+    if (manual != null) {
+      return ExemptionStatus(
+        isExempt: true,
+        source: 'manual',
+        reason: manual.reason,
+        note: manual.note,
+      );
+    }
+    Student? stu;
+    for (final s in y.students) {
+      if (s.id == studentId) {
+        stu = s;
+        break;
+      }
+    }
+    if (stu != null &&
+        stu.ing.isNotEmpty &&
+        a.date.isNotEmpty &&
+        a.date.compareTo(stu.ing) < 0) {
+      return const ExemptionStatus(
+        isExempt: true,
+        source: 'ing',
+        reason: 'tarde',
+      );
+    }
+    final entry = y.att[a.courseId]?[a.date]?[studentId];
+    if (entry != null &&
+        entry.status == 'A' &&
+        entry.excuse != null &&
+        entry.excuse!.isNotEmpty &&
+        y.absent[k] != 0) {
+      return ExemptionStatus(
+        isExempt: true,
+        source: 'att',
+        reason: 'just',
+        note: entry.excuse!,
+      );
+    }
+    return const ExemptionStatus(isExempt: false);
+  }
+
+  static EffectiveGrade effectiveGrade(
+    YearData y,
+    Activity a,
+    String studentId, {
+    double absMin = 1.0,
+  }) {
+    final k = '${a.id}|$studentId';
+    final g = y.grades[k];
+    final ex = exInfo(y, a, studentId);
+    if (ex.isExempt && (ex.source == 'manual' || g == null)) {
+      return EffectiveGrade(value: null, kind: 'ex', exemption: ex);
+    }
+    if (g != null) return EffectiveGrade(value: g, kind: 'g');
+    if (absInfo(y, a, studentId).isAbsent) {
+      return EffectiveGrade(value: absMin, kind: 'min');
+    }
+    return const EffectiveGrade();
+  }
+
   static double? categoryAverage(
     YearData y,
     String studentId,
     String courseId,
     String catId,
-    int period,
-  ) {
+    int period, {
+    double absMin = 1.0,
+  }) {
     final acts = activitiesFor(y, courseId, period, catId: catId);
     final values = <double>[];
     for (final a in acts) {
-      final g = y.grades['${a.id}|$studentId'];
-      if (g != null) values.add(g);
+      final ef = effectiveGrade(y, a, studentId, absMin: absMin);
+      if (ef.value != null) values.add(ef.value!);
     }
     if (values.isEmpty) return null;
     return values.reduce((a, b) => a + b) / values.length;
   }
 
-  static double? finalGrade(
+  static double? baseNote(
     YearData y,
     String studentId,
     String courseId,
-    int period,
-  ) {
+    int period, {
+    double absMin = 1.0,
+  }) {
     final cats = y.categories[courseId] ?? const <GradeCategory>[];
     double weightSum = 0;
     double weightedTotal = 0;
     for (final cat in cats) {
-      final avg = categoryAverage(y, studentId, courseId, cat.id, period);
+      final avg = categoryAverage(
+        y,
+        studentId,
+        courseId,
+        cat.id,
+        period,
+        absMin: absMin,
+      );
       if (avg != null && cat.pct > 0) {
         weightSum += cat.pct;
         weightedTotal += avg * cat.pct;
       }
     }
     if (weightSum <= 0) return null;
-    return (weightedTotal / weightSum * 10).round() / 10.0;
+    return weightedTotal / weightSum;
   }
 
-  static double? courseAverage(YearData y, String courseId, int period) {
+  static double applyRecoveryRule(
+    double prev,
+    double nueva,
+    String rule,
+    double passMark,
+  ) {
+    final raw = rule == 'replace'
+        ? nueva
+        : (rule == 'avg' ? (prev + nueva) / 2.0 : min(nueva, passMark));
+    final rounded = (raw * 10).round() / 10.0;
+    return max(prev, rounded);
+  }
+
+  static FinalGradeResult finalGradeInfo(
+    YearData y,
+    String studentId,
+    String courseId,
+    int period, {
+    double passMark = 3.0,
+    double absMin = 1.0,
+  }) {
+    final b = baseNote(y, studentId, courseId, period, absMin: absMin);
+    if (b == null) return const FinalGradeResult();
+    final roundedBase = (b * 10).round() / 10.0;
+    Recovery? lastRec;
+    for (final r in y.recoveries) {
+      if (r.studentId == studentId && r.period == period) lastRec = r;
+    }
+    if (lastRec != null) {
+      final v = applyRecoveryRule(b, lastRec.nueva, lastRec.rule, passMark);
+      return FinalGradeResult(
+        value: (v * 10).round() / 10.0,
+        base: roundedBase,
+        recovered: true,
+        recovery: lastRec,
+      );
+    }
+    return FinalGradeResult(value: roundedBase, base: roundedBase);
+  }
+
+  static double? finalGrade(
+    YearData y,
+    String studentId,
+    String courseId,
+    int period, {
+    double passMark = 3.0,
+    double absMin = 1.0,
+  }) =>
+      finalGradeInfo(
+        y,
+        studentId,
+        courseId,
+        period,
+        passMark: passMark,
+        absMin: absMin,
+      ).value;
+
+  static double? courseAverage(
+    YearData y,
+    String courseId,
+    int period, {
+    double passMark = 3.0,
+    double absMin = 1.0,
+  }) {
     final students = activeStudents(y, courseId);
     final finals = <double>[];
     for (final s in students) {
-      final g = finalGrade(y, s.id, courseId, period);
+      final g = finalGrade(
+        y,
+        s.id,
+        courseId,
+        period,
+        passMark: passMark,
+        absMin: absMin,
+      );
       if (g != null) finals.add(g);
     }
     if (finals.isEmpty) return null;
@@ -116,10 +405,19 @@ class GradeCalculator {
     YearData y,
     String courseId,
     int period,
-    double passMark,
-  ) {
-    return activeStudents(y, courseId).where((s) {
-      final g = finalGrade(y, s.id, courseId, period);
+    double passMark, {
+    double absMin = 1.0,
+    AppSettings? settings,
+  }) {
+    return activeStudents(y, courseId, settings).where((s) {
+      final g = finalGrade(
+        y,
+        s.id,
+        courseId,
+        period,
+        passMark: passMark,
+        absMin: absMin,
+      );
       return g != null && g < passMark;
     }).toList();
   }
@@ -168,6 +466,124 @@ class GradeCalculator {
     );
   }
 
+  static AttendanceSummary studentAttendancePeriod(
+    YearData y,
+    String studentId,
+    String courseId,
+    int period,
+    AppSettings settings,
+  ) {
+    final courseAtt = y.att[courseId] ?? const {};
+    int p = 0, a = 0, r = 0, e = 0, j = 0, u = 0;
+    courseAtt.forEach((dt, day) {
+      if (period > 0 && periodOf(dt, settings) != period) return;
+      final entry = day[studentId];
+      if (entry == null) return;
+      if (entry.status == 'P') p++;
+      if (entry.status == 'A') {
+        a++;
+        if (entry.excuse != null && entry.excuse!.isNotEmpty) j++;
+      }
+      if (entry.status == 'R') r++;
+      if (entry.status == 'E') e++;
+      if (entry.uniform) u++;
+    });
+    return AttendanceSummary(
+      present: p,
+      absent: a,
+      late: r,
+      skipped: e,
+      excused: j,
+      uniformIssues: u,
+    );
+  }
+
+  static List<String> attendanceDatesForPeriod(
+    YearData y,
+    String courseId,
+    int period,
+    AppSettings settings,
+  ) {
+    final courseAtt = y.att[courseId] ?? const {};
+    final dates = courseAtt.keys
+        .where((dt) => period == 0 || periodOf(dt, settings) == period)
+        .toList()
+      ..sort();
+    return dates;
+  }
+
+  static String notasTsv(
+    YearData y,
+    String courseId,
+    int period,
+    AppSettings settings,
+  ) {
+    final cats = y.categories[courseId] ?? const <GradeCategory>[];
+    final students = activeStudents(y, courseId, settings);
+    final header = [
+      'Estudiante',
+      ...cats.map((c) => '${c.name} (${c.pct}%)'),
+      'Definitiva P$period',
+    ];
+    final rows = [header];
+    for (final s in students) {
+      final def = finalGradeInfo(
+        y,
+        s.id,
+        courseId,
+        period,
+        passMark: settings.pass,
+        absMin: settings.absMin,
+      );
+      rows.add([
+        displayName(s, settings),
+        ...cats.map((c) => formatNote(categoryAverage(
+              y,
+              s.id,
+              courseId,
+              c.id,
+              period,
+              absMin: settings.absMin,
+            ))),
+        formatNote(def.value) + (def.recovered ? ' (R)' : ''),
+      ]);
+    }
+    return rows.map((r) => r.join('\t')).join('\n');
+  }
+
+  static String asistenciaTsv(
+    YearData y,
+    String courseId,
+    int period,
+    AppSettings settings,
+  ) {
+    final students = activeStudents(y, courseId, settings);
+    final dates = attendanceDatesForPeriod(y, courseId, period, settings);
+    final header = ['Estudiante', ...dates, 'P', 'A', 'R', 'E', 'J', 'Unif.'];
+    final rows = [header];
+    for (final s in students) {
+      final sum = studentAttendancePeriod(y, s.id, courseId, period, settings);
+      rows.add([
+        displayName(s, settings),
+        ...dates.map((dt) {
+          final e = y.att[courseId]?[dt]?[s.id];
+          if (e == null || e.status == null) return '';
+          if (e.status == 'A' && e.excuse != null && e.excuse!.isNotEmpty) {
+            return 'J';
+          }
+          return e.status!;
+        }),
+        '${sum.present}',
+        '${sum.absent}',
+        '${sum.late}',
+        '${sum.skipped}',
+        '${sum.excused}',
+        '${sum.uniformIssues}',
+      ]);
+    }
+    return rows.map((r) => r.join('\t')).join('\n');
+  }
+
   /// Genera equipos de trabajo usando reparto aleatorio, equilibrado (serpentina)
   /// o por puestos actuales en el plano.
   static List<List<String>> buildTeams({
@@ -178,6 +594,8 @@ class GradeCalculator {
     required String mode, // 'size' | 'count'
     required int value,
     required String strategy, // 'rand' | 'bal' | 'near'
+    double passMark = 3.0,
+    double absMin = 1.0,
     List<String?>? currentLayout,
     Random? random,
   }) {
@@ -210,7 +628,14 @@ class GradeCalculator {
       final scored = pool
           .map((s) => (
                 id: s.id,
-                grade: finalGrade(yearData, s.id, courseId, period),
+                grade: finalGrade(
+                  yearData,
+                  s.id,
+                  courseId,
+                  period,
+                  passMark: passMark,
+                  absMin: absMin,
+                ),
                 tie: rng.nextDouble(),
               ))
           .toList()
@@ -235,5 +660,34 @@ class GradeCalculator {
     }
 
     return teams.where((t) => t.isNotEmpty).toList();
+  }
+
+  /// Genera un equipo por cada mesa ocupada del laboratorio.
+  static List<List<String>> buildLabTableTeams({
+    required LabConfig lab,
+    required List<String?> labLayout,
+    required List<Student> pool,
+  }) {
+    final allowed = pool.map((s) => s.id).toSet();
+    final teams = <List<String>>[];
+    final used = <String>{};
+    for (var m = 0; m < lab.mesas; m++) {
+      final row = <String>[];
+      for (var p = 0; p < lab.sillas[m]; p++) {
+        final idx = m * LabConfig.stride + p;
+        if (idx < labLayout.length) {
+          final sid = labLayout[idx];
+          if (sid != null && allowed.contains(sid) && !used.contains(sid)) {
+            row.add(sid);
+            used.add(sid);
+          }
+        }
+      }
+      if (row.isNotEmpty) teams.add(row);
+    }
+    final rest =
+        pool.map((s) => s.id).where((id) => !used.contains(id)).toList();
+    if (rest.isNotEmpty) teams.add(rest);
+    return teams;
   }
 }

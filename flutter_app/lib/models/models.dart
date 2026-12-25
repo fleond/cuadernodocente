@@ -49,6 +49,12 @@ class Course {
     this.subject = '',
   });
 
+  Course copyWith({String? name, String? subject}) => Course(
+        id: id,
+        name: name ?? this.name,
+        subject: subject ?? this.subject,
+      );
+
   factory Course.fromJson(Map<String, dynamic> j) => Course(
         id: (j['id'] ?? genUid()).toString(),
         name: (j['name'] ?? 'Curso').toString(),
@@ -149,6 +155,12 @@ class GradeCategory {
     required this.pct,
   });
 
+  GradeCategory copyWith({String? name, int? pct}) => GradeCategory(
+        id: id,
+        name: name ?? this.name,
+        pct: pct ?? this.pct,
+      );
+
   factory GradeCategory.fromJson(Map<String, dynamic> j) => GradeCategory(
         id: (j['id'] ?? genUid()).toString(),
         name: (j['name'] ?? 'Categoría').toString(),
@@ -175,6 +187,16 @@ class Activity {
     required this.date,
   });
 
+  Activity copyWith({String? name, String? date, String? catId, int? period}) =>
+      Activity(
+        id: id,
+        courseId: courseId,
+        catId: catId ?? this.catId,
+        period: period ?? this.period,
+        name: name ?? this.name,
+        date: date ?? this.date,
+      );
+
   factory Activity.fromJson(Map<String, dynamic> j) => Activity(
         id: (j['id'] ?? genUid()).toString(),
         courseId: (j['courseId'] ?? '').toString(),
@@ -190,6 +212,74 @@ class Activity {
         'catId': catId,
         'period': period,
         'name': name,
+        'date': date,
+      };
+}
+
+class Exemption {
+  final String reason; // med, just, tarde, otro
+  final String note;
+  final String date;
+
+  const Exemption({
+    required this.reason,
+    this.note = '',
+    this.date = '',
+  });
+
+  factory Exemption.fromJson(Map<String, dynamic> j) => Exemption(
+        reason: (j['r'] ?? 'otro').toString(),
+        note: (j['n'] ?? '').toString(),
+        date: (j['d'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {'r': reason, 'n': note, 'd': date};
+}
+
+class Recovery {
+  final String id;
+  final String studentId;
+  final int period;
+  final String type; // Nivelación, Validación, Recuperación
+  final double prev;
+  final double nueva;
+  final String rule; // replace, avg, cap
+  final String obs;
+  final String date;
+
+  const Recovery({
+    required this.id,
+    required this.studentId,
+    required this.period,
+    required this.type,
+    required this.prev,
+    required this.nueva,
+    required this.rule,
+    this.obs = '',
+    required this.date,
+  });
+
+  factory Recovery.fromJson(Map<String, dynamic> j) => Recovery(
+        id: (j['id'] ?? genUid()).toString(),
+        studentId: (j['sid'] ?? '').toString(),
+        period: (j['period'] is num) ? (j['period'] as num).toInt() : 1,
+        type: (j['type'] ?? 'Recuperación').toString(),
+        prev: (j['prev'] is num) ? (j['prev'] as num).toDouble() : 1.0,
+        nueva: (j['nueva'] is num) ? (j['nueva'] as num).toDouble() : 3.0,
+        rule: (j['rule'] ?? 'cap').toString(),
+        obs: (j['obs'] ?? '').toString(),
+        date: (j['date'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'sid': studentId,
+        'period': period,
+        'type': type,
+        'prev': prev,
+        'nueva': nueva,
+        'rule': rule,
+        'obs': obs,
         'date': date,
       };
 }
@@ -317,8 +407,8 @@ class Observation {
 
 class CourseGroups {
   final int ts;
-  final String mode; // size, count
-  final String strat; // rand, bal, near
+  final String mode; // size, count, lab
+  final String strat; // rand, bal, near, lab
   final List<List<String>> teams;
 
   const CourseGroups({
@@ -350,14 +440,80 @@ class CourseGroups {
       };
 }
 
+class LabConfig {
+  static const int stride = 8;
+
+  final String id;
+  String name;
+  int mesas;
+  int puestos;
+  List<int> sillas;
+
+  LabConfig({
+    required this.id,
+    required this.name,
+    required this.mesas,
+    required this.puestos,
+    List<int>? sillas,
+  }) : sillas = List<int>.from(sillas ?? List.filled(mesas, puestos)) {
+    fix();
+  }
+
+  void fix() {
+    mesas = mesas.clamp(1, 30);
+    puestos = puestos.clamp(1, stride);
+    while (sillas.length < mesas) {
+      sillas.add(puestos);
+    }
+    if (sillas.length > mesas) {
+      sillas = sillas.sublist(0, mesas);
+    }
+    for (var i = 0; i < sillas.length; i++) {
+      sillas[i] = sillas[i].clamp(1, stride);
+    }
+  }
+
+  int get totalCapacity => sillas.fold(0, (a, b) => a + b);
+
+  factory LabConfig.fromJson(Map<String, dynamic> j) {
+    final m = (j['mesas'] is num) ? (j['mesas'] as num).toInt() : 8;
+    final p = (j['puestos'] is num) ? (j['puestos'] as num).toInt() : 6;
+    final rawS = (j['sillas'] is List)
+        ? (j['sillas'] as List)
+            .whereType<num>()
+            .map((e) => e.toInt())
+            .toList()
+        : null;
+    return LabConfig(
+      id: (j['id'] ?? genUid()).toString(),
+      name: (j['name'] ?? 'Laboratorio').toString(),
+      mesas: m,
+      puestos: p,
+      sillas: rawS,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'mesas': mesas,
+        'puestos': puestos,
+        'sillas': sillas,
+      };
+}
+
 class YearData {
   List<Course> courses;
   List<Student> students;
   Map<String, List<GradeCategory>> categories;
   List<Activity> activities;
   Map<String, double> grades; // aid|sid -> note
+  Map<String, bool> missing; // aid|sid -> true
+  Map<String, int> absent; // aid|sid -> 1|0
+  Map<String, Exemption> exempt; // aid|sid -> Exemption
+  List<Recovery> recoveries;
   Map<String, Map<String, Map<String, AttendanceEntry>>> att; // cid -> date -> sid
-  Map<String, List<String?>> layouts; // cid|salon -> [sid|null]
+  Map<String, List<String?>> layouts; // cid|salon or cid|lab2|labId -> [sid|null]
   Map<String, CourseGroups> groups; // cid -> CourseGroups
   List<Observation> obs;
 
@@ -367,6 +523,10 @@ class YearData {
     Map<String, List<GradeCategory>>? categories,
     List<Activity>? activities,
     Map<String, double>? grades,
+    Map<String, bool>? missing,
+    Map<String, int>? absent,
+    Map<String, Exemption>? exempt,
+    List<Recovery>? recoveries,
     Map<String, Map<String, Map<String, AttendanceEntry>>>? att,
     Map<String, List<String?>>? layouts,
     Map<String, CourseGroups>? groups,
@@ -376,6 +536,10 @@ class YearData {
         categories = categories ?? {},
         activities = activities ?? [],
         grades = grades ?? {},
+        missing = missing ?? {},
+        absent = absent ?? {},
+        exempt = exempt ?? {},
+        recoveries = recoveries ?? [],
         att = att ?? {},
         layouts = layouts ?? {},
         groups = groups ?? {},
@@ -398,6 +562,30 @@ class YearData {
     if (j['grades'] is Map) {
       (j['grades'] as Map).forEach((k, v) {
         if (v is num) grades[k.toString()] = v.toDouble();
+      });
+    }
+
+    final missing = <String, bool>{};
+    if (j['missing'] is Map) {
+      (j['missing'] as Map).forEach((k, v) {
+        if (v == true || v == 1) missing[k.toString()] = true;
+      });
+    }
+
+    final absent = <String, int>{};
+    if (j['absent'] is Map) {
+      (j['absent'] as Map).forEach((k, v) {
+        if (v is num) absent[k.toString()] = v.toInt();
+      });
+    }
+
+    final exempt = <String, Exemption>{};
+    if (j['exempt'] is Map) {
+      (j['exempt'] as Map).forEach((k, v) {
+        if (v is Map) {
+          exempt[k.toString()] =
+              Exemption.fromJson(Map<String, dynamic>.from(v));
+        }
       });
     }
 
@@ -464,6 +652,15 @@ class YearData {
               .toList()
           : [],
       grades: grades,
+      missing: missing,
+      absent: absent,
+      exempt: exempt,
+      recoveries: (j['recoveries'] is List)
+          ? (j['recoveries'] as List)
+              .whereType<Map>()
+              .map((e) => Recovery.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : [],
       att: att,
       layouts: layouts,
       groups: groups,
@@ -483,6 +680,10 @@ class YearData {
             .map((k, v) => MapEntry(k, v.map((c) => c.toJson()).toList())),
         'activities': activities.map((a) => a.toJson()).toList(),
         'grades': grades,
+        'missing': missing.map((k, v) => MapEntry(k, v ? 1 : 0)),
+        'absent': absent,
+        'exempt': exempt.map((k, v) => MapEntry(k, v.toJson())),
+        'recoveries': recoveries.map((r) => r.toJson()).toList(),
         'att': att.map((cid, dates) => MapEntry(
               cid,
               dates.map((dt, stus) => MapEntry(
@@ -503,7 +704,12 @@ class AppSettings {
   int period;
   int nper;
   double pass;
+  double absMin;
   int salonCols;
+  String orden; // nombre | apellido
+  int nap; // 1 | 2
+  String fmtn; // na | an
+  List<String> pstart;
   String themeId; // claro, oscuro, sepia, contraste
 
   AppSettings({
@@ -513,9 +719,14 @@ class AppSettings {
     this.period = 4,
     this.nper = 4,
     this.pass = 3.0,
+    this.absMin = 1.0,
     this.salonCols = 4,
+    this.orden = 'nombre',
+    this.nap = 2,
+    this.fmtn = 'na',
+    List<String>? pstart,
     this.themeId = 'sepia',
-  });
+  }) : pstart = pstart ?? ['01-15', '04-06', '07-06', '09-28'];
 
   factory AppSettings.fromJson(Map<String, dynamic>? j) {
     if (j == null) return AppSettings();
@@ -534,6 +745,9 @@ class AppSettings {
     } else if (j['themeId'] != null) {
       th = j['themeId'].toString();
     }
+    final rawPstart = (j['pstart'] is List)
+        ? (j['pstart'] as List).map((e) => e.toString()).toList()
+        : null;
     return AppSettings(
       docente: (j['docente'] ?? '').toString(),
       asignatura: (j['asignatura'] ?? '').toString(),
@@ -541,8 +755,13 @@ class AppSettings {
       period: (j['period'] is num) ? (j['period'] as num).toInt().clamp(1, 6) : 4,
       nper: (j['nper'] is num) ? (j['nper'] as num).toInt().clamp(1, 6) : 4,
       pass: (j['pass'] is num) ? (j['pass'] as num).toDouble() : 3.0,
+      absMin: (j['absMin'] is num) ? (j['absMin'] as num).toDouble() : 1.0,
       salonCols:
           (j['salonCols'] is num) ? (j['salonCols'] as num).toInt().clamp(2, 8) : 4,
+      orden: (j['orden'] == 'apellido') ? 'apellido' : 'nombre',
+      nap: (j['nap'] is num && (j['nap'] as num).toInt() == 1) ? 1 : 2,
+      fmtn: (j['fmtn'] == 'an') ? 'an' : 'na',
+      pstart: (rawPstart != null && rawPstart.isNotEmpty) ? rawPstart : null,
       themeId: th,
     );
   }
@@ -554,7 +773,12 @@ class AppSettings {
         'period': period,
         'nper': nper,
         'pass': pass,
+        'absMin': absMin,
         'salonCols': salonCols,
+        'orden': orden,
+        'nap': nap,
+        'fmtn': fmtn,
+        'pstart': pstart,
         'themeId': themeId,
       };
 }
@@ -563,14 +787,21 @@ class AppState {
   int v;
   String year;
   Map<String, YearData> years;
+  List<LabConfig> labs;
   AppSettings settings;
 
   AppState({
     this.v = 2,
     required this.year,
     required this.years,
+    List<LabConfig>? labs,
     required this.settings,
-  });
+  }) : labs = labs ?? defaultLabs();
+
+  static List<LabConfig> defaultLabs() => [
+        LabConfig(id: 'labA', name: 'Laboratorio A', mesas: 10, puestos: 6),
+        LabConfig(id: 'labB', name: 'Laboratorio B', mesas: 9, puestos: 6),
+      ];
 
   YearData get currentYear => years[year] ??= YearData();
 
@@ -579,6 +810,7 @@ class AppState {
     return AppState(
       year: y,
       years: {y: YearData()},
+      labs: defaultLabs(),
       settings: AppSettings(),
     );
   }
@@ -610,10 +842,17 @@ class AppState {
       final sorted = years.keys.toList()..sort();
       activeYear = sorted.last;
     }
+    final labs = (root['labs'] is List && (root['labs'] as List).isNotEmpty)
+        ? (root['labs'] as List)
+            .whereType<Map>()
+            .map((e) => LabConfig.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : defaultLabs();
     return AppState(
       v: 2,
       year: activeYear,
       years: years,
+      labs: labs,
       settings: settings,
     );
   }
@@ -622,6 +861,7 @@ class AppState {
         'v': v,
         'year': year,
         'years': years.map((k, v) => MapEntry(k, v.toJson())),
+        'labs': labs.map((l) => l.toJson()).toList(),
         'settings': settings.toJson(),
       };
 }

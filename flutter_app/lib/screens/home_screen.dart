@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../services/grade_calculator.dart';
 import '../state/app_controller.dart';
 import 'observer_screen.dart';
+import 'recoveries_screen.dart';
+import 'roulette_screen.dart';
 import 'students_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -219,7 +221,7 @@ class HomeScreen extends StatelessWidget {
           children: [
             _QuickCard(
               icon: Icons.event_seat_outlined,
-              label: 'Plano y grupos',
+              label: 'Plano y lab.',
               onTap: () => onNavigateTab(3),
             ),
             _QuickCard(
@@ -237,6 +239,24 @@ class HomeScreen extends StatelessWidget {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => StudentsScreen(ctrl: ctrl),
+                ),
+              ),
+            ),
+            _QuickCard(
+              icon: Icons.casino_outlined,
+              label: 'Ruleta',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => RouletteScreen(ctrl: ctrl),
+                ),
+              ),
+            ),
+            _QuickCard(
+              icon: Icons.trending_up,
+              label: 'Nivelaciones',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => RecoveriesScreen(ctrl: ctrl),
                 ),
               ),
             ),

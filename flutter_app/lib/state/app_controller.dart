@@ -10,6 +10,7 @@ class AppController extends ChangeNotifier {
 
   AppState state = buildDemoState();
   String? selectedCourseId;
+  String? selectedLabId;
   int period = 4;
   String selectedDate = GradeCalculator.todayIso();
   String? selectedCatId;
@@ -30,11 +31,30 @@ class AppController extends ChangeNotifier {
     );
   }
 
-  List<Student> get currentStudents {
+  LabConfig? get currentLab {
+    if (state.labs.isEmpty) return null;
+    return state.labs.firstWhere(
+      (l) => l.id == selectedLabId,
+      orElse: () => state.labs.first,
+    );
+  }
+
+  String displayName(Student s) =>
+      GradeCalculator.displayName(s, state.settings);
+
+  List<Student> studentsForCurrentCourse({bool includeInactive = false}) {
     final c = currentCourse;
     if (c == null) return const [];
-    return GradeCalculator.activeStudents(yearData, c.id);
+    return GradeCalculator.studentsFor(
+      yearData,
+      c.id,
+      settings: state.settings,
+      includeInactive: includeInactive,
+    );
   }
+
+  List<Student> get currentStudents =>
+      studentsForCurrentCourse(includeInactive: false);
 
   List<GradeCategory> get currentCategories {
     final c = currentCourse;
@@ -52,9 +72,7 @@ class AppController extends ChangeNotifier {
           state = AppState.fromBackupJson(Map<String, dynamic>.from(decoded));
         }
       }
-    } catch (_) {
-      // Mantiene datos de ejemplo si es la primera apertura o lectura inválida.
-    }
+    } catch (_) {}
     period = state.settings.period.clamp(1, state.settings.nper);
     _syncSelection();
     loaded = true;
@@ -70,6 +88,11 @@ class AppController extends ChangeNotifier {
   }
 
   void _syncSelection() {
+    if (state.labs.isNotEmpty &&
+        (selectedLabId == null ||
+            !state.labs.any((l) => l.id == selectedLabId))) {
+      selectedLabId = state.labs.first.id;
+    }
     if (yearData.courses.isEmpty) {
       selectedCourseId = null;
       selectedCatId = null;
@@ -141,6 +164,11 @@ class AppController extends ChangeNotifier {
     _persist();
   }
 
+  void setOrderMode(String mode) {
+    state.settings.orden = mode == 'apellido' ? 'apellido' : 'nombre';
+    _persist();
+  }
+
   void setSalonCols(int delta) {
     state.settings.salonCols = (state.settings.salonCols + delta).clamp(2, 8);
     _persist();
@@ -162,25 +190,83 @@ class AppController extends ChangeNotifier {
     _persist();
   }
 
+  void updateCourse(String id, String name, String subject) {
+    final idx = yearData.courses.indexWhere((c) => c.id == id);
+    if (idx < 0) return;
+    yearData.courses[idx] =
+        yearData.courses[idx].copyWith(name: name.trim(), subject: subject.trim());
+    _persist();
+  }
+
+  void deleteCourse(String id) {
+    final sids = yearData.students
+        .where((s) => s.courseId == id)
+        .map((s) => s.id)
+        .toSet();
+    final aids = yearData.activities
+        .where((a) => a.courseId == id)
+        .map((a) => a.id)
+        .toSet();
+    yearData.courses.removeWhere((c) => c.id == id);
+    yearData.students.removeWhere((s) => s.courseId == id);
+    yearData.activities.removeWhere((a) => a.courseId == id);
+    yearData.grades.removeWhere((k, _) => aids.contains(k.split('|').first));
+    yearData.missing.removeWhere((k, _) => aids.contains(k.split('|').first));
+    yearData.absent.removeWhere((k, _) => aids.contains(k.split('|').first));
+    yearData.exempt.removeWhere((k, _) => aids.contains(k.split('|').first));
+    yearData.recoveries.removeWhere((r) => sids.contains(r.studentId));
+    yearData.categories.remove(id);
+    yearData.att.remove(id);
+    yearData.groups.remove(id);
+    yearData.obs.removeWhere((o) => o.courseId == id);
+    yearData.layouts.removeWhere((k, _) => k.startsWith('$id|'));
+    _syncSelection();
+    _persist();
+  }
+
   void addStudent({
     required String name,
-    required bool pref,
+    String ap = '',
+    String doc = '',
+    String ing = '',
+    bool pref = false,
+    bool off = false,
     String guardianName = '',
+    String guardianRel = '',
     String guardianPhone = '',
+    String guardianEmail = '',
+    String? courseId,
   }) {
-    final c = currentCourse;
-    if (c == null) return;
+    final cid = courseId ?? currentCourse?.id;
+    if (cid == null) return;
     yearData.students.add(Student(
       id: genUid(),
-      courseId: c.id,
+      courseId: cid,
       name: name.trim(),
+      ap: ap.trim(),
+      doc: doc.trim(),
+      ing: ing.trim(),
       pref: pref,
+      off: off,
       guardian: Guardian(
         name: guardianName.trim(),
+        rel: guardianRel.trim(),
         phone: guardianPhone.trim(),
+        email: guardianEmail.trim(),
       ),
     ));
     _persist();
+  }
+
+  void updateStudent(Student updated) {
+    final idx = yearData.students.indexWhere((s) => s.id == updated.id);
+    if (idx < 0) return;
+    yearData.students[idx] = updated;
+    _persist();
+  }
+
+  void deleteStudent(String id) {
+    bulkDeleteStudents({id});
   }
 
   void togglePreferential(String studentId) {
@@ -191,8 +277,144 @@ class AppController extends ChangeNotifier {
     _persist();
   }
 
-  // ---------- Notas ----------
-  Activity? addActivity(String name, {String? catId}) {
+  void bulkMoveStudents(Set<String> ids, String toCourseId) {
+    for (var i = 0; i < yearData.students.length; i++) {
+      if (ids.contains(yearData.students[i].id)) {
+        yearData.students[i] = yearData.students[i].copyWith(courseId: toCourseId);
+      }
+    }
+    _persist();
+  }
+
+  void bulkSetOff(Set<String> ids, bool off) {
+    for (var i = 0; i < yearData.students.length; i++) {
+      if (ids.contains(yearData.students[i].id)) {
+        yearData.students[i] = yearData.students[i].copyWith(off: off);
+      }
+    }
+    _persist();
+  }
+
+  void bulkDeleteStudents(Set<String> ids) {
+    yearData.students.removeWhere((s) => ids.contains(s.id));
+    yearData.grades.removeWhere((k, _) => ids.contains(k.split('|').last));
+    yearData.missing.removeWhere((k, _) => ids.contains(k.split('|').last));
+    yearData.absent.removeWhere((k, _) => ids.contains(k.split('|').last));
+    yearData.exempt.removeWhere((k, _) => ids.contains(k.split('|').last));
+    yearData.recoveries.removeWhere((r) => ids.contains(r.studentId));
+    yearData.obs.removeWhere((o) => ids.contains(o.studentId));
+    yearData.groups.updateAll((_, g) => CourseGroups(
+          ts: g.ts,
+          mode: g.mode,
+          strat: g.strat,
+          teams: g.teams
+              .map((t) => t.where((id) => !ids.contains(id)).toList())
+              .where((t) => t.isNotEmpty)
+              .toList(),
+        ));
+    yearData.groups.removeWhere((_, g) => g.teams.isEmpty);
+    _persist();
+  }
+
+  int importStudentsFromText(String rawText) {
+    final c = currentCourse;
+    if (c == null) return 0;
+    var count = 0;
+    for (final line in rawText.split(RegExp(r'\r?\n'))) {
+      final parts = line.split(RegExp(r'[;\t]')).map((e) => e.trim()).toList();
+      if (parts.isEmpty || parts.first.isEmpty) continue;
+      yearData.students.add(Student(
+        id: genUid(),
+        courseId: c.id,
+        name: parts[0],
+        guardian: Guardian(
+          name: parts.length > 1 ? parts[1] : '',
+          phone: parts.length > 2 ? parts[2] : '',
+          email: parts.length > 3 ? parts[3] : '',
+        ),
+      ));
+      count++;
+    }
+    if (count > 0) _persist();
+    return count;
+  }
+
+  // ---------- Categorías ----------
+  void addCategory() {
+    final c = currentCourse;
+    if (c == null) return;
+    final list = yearData.categories.putIfAbsent(c.id, () => []);
+    list.add(GradeCategory(id: genUid(), name: 'Nueva categoría', pct: 0));
+    _syncSelection();
+    _persist();
+  }
+
+  void updateCategoryName(String catId, String name) {
+    final c = currentCourse;
+    if (c == null) return;
+    final list = yearData.categories[c.id];
+    if (list == null) return;
+    final idx = list.indexWhere((k) => k.id == catId);
+    if (idx < 0) return;
+    list[idx] = list[idx].copyWith(
+      name: name.trim().isEmpty ? 'Categoría' : name.trim(),
+    );
+    _persist();
+  }
+
+  void changeCategoryPct(String catId, int delta) {
+    final c = currentCourse;
+    if (c == null) return;
+    final list = yearData.categories[c.id];
+    if (list == null) return;
+    final idx = list.indexWhere((k) => k.id == catId);
+    if (idx < 0) return;
+    list[idx] = list[idx].copyWith(pct: (list[idx].pct + delta).clamp(0, 100));
+    _persist();
+  }
+
+  void deleteCategory(String catId) {
+    final c = currentCourse;
+    if (c == null) return;
+    yearData.categories[c.id]?.removeWhere((k) => k.id == catId);
+    final aids = yearData.activities
+        .where((a) => a.catId == catId)
+        .map((a) => a.id)
+        .toSet();
+    yearData.activities.removeWhere((a) => a.catId == catId);
+    yearData.grades.removeWhere((k, _) => aids.contains(k.split('|').first));
+    yearData.missing.removeWhere((k, _) => aids.contains(k.split('|').first));
+    yearData.absent.removeWhere((k, _) => aids.contains(k.split('|').first));
+    yearData.exempt.removeWhere((k, _) => aids.contains(k.split('|').first));
+    _syncSelection();
+    _persist();
+  }
+
+  int copyCategoriesToOtherCourses() {
+    final src = currentCourse;
+    if (src == null) return 0;
+    final srcCats = yearData.categories[src.id] ?? const <GradeCategory>[];
+    var copied = 0;
+    for (final c in yearData.courses) {
+      if (c.id == src.id) continue;
+      final existing = yearData.categories[c.id] ?? const <GradeCategory>[];
+      yearData.categories[c.id] = srcCats.map((k) {
+        final matches = existing.where((o) => o.name == k.name);
+        final match = matches.isEmpty ? null : matches.first;
+        return GradeCategory(
+          id: match?.id ?? genUid(),
+          name: k.name,
+          pct: k.pct,
+        );
+      }).toList();
+      copied++;
+    }
+    _persist();
+    return copied;
+  }
+
+  // ---------- Notas, no entregó, no presentes, exenciones y recuperaciones ----------
+  Activity? addActivity(String name, {String? catId, String? date}) {
     final c = currentCourse;
     final cidCat = catId ?? selectedCatId;
     if (c == null || cidCat == null) return null;
@@ -202,12 +424,33 @@ class AppController extends ChangeNotifier {
       catId: cidCat,
       period: period,
       name: name.trim(),
-      date: GradeCalculator.todayIso(),
+      date: (date != null && date.isNotEmpty) ? date : GradeCalculator.todayIso(),
     );
     yearData.activities.add(act);
     selectedActId = act.id;
     _persist();
     return act;
+  }
+
+  void updateActivity(String id, String name, String date) {
+    final idx = yearData.activities.indexWhere((a) => a.id == id);
+    if (idx < 0) return;
+    yearData.activities[idx] = yearData.activities[idx].copyWith(
+      name: name.trim(),
+      date: date,
+    );
+    _persist();
+  }
+
+  void deleteActivity(String id) {
+    yearData.activities.removeWhere((a) => a.id == id);
+    yearData.grades.removeWhere((k, _) => k.startsWith('$id|'));
+    yearData.missing.removeWhere((k, _) => k.startsWith('$id|'));
+    yearData.absent.removeWhere((k, _) => k.startsWith('$id|'));
+    yearData.exempt.removeWhere((k, _) => k.startsWith('$id|'));
+    selectedActId = null;
+    _syncSelection();
+    _persist();
   }
 
   void setGrade(String activityId, String studentId, double? note) {
@@ -216,35 +459,123 @@ class AppController extends ChangeNotifier {
       yearData.grades.remove(key);
     } else {
       yearData.grades[key] = note;
+      yearData.missing.remove(key);
     }
     _persist();
   }
 
-  int applyGradeToAll(String activityId, double note, {bool onlyEmpty = true}) {
+  void toggleMissing(String activityId, String studentId) {
+    final key = '$activityId|$studentId';
+    if (yearData.missing[key] == true) {
+      yearData.missing.remove(key);
+    } else {
+      yearData.missing[key] = true;
+      yearData.grades.remove(key);
+    }
+    _persist();
+  }
+
+  void toggleAbsent(Activity act, String studentId) {
+    final key = '${act.id}|$studentId';
+    final auto = GradeCalculator.absAuto(yearData, act, studentId);
+    final want = !GradeCalculator.absInfo(yearData, act, studentId).isAbsent;
+    if (want == auto) {
+      yearData.absent.remove(key);
+    } else {
+      yearData.absent[key] = want ? 1 : 0;
+    }
+    _persist();
+  }
+
+  void setExemption(
+    String activityId,
+    String studentId,
+    String reason,
+    String note,
+  ) {
+    yearData.exempt['$activityId|$studentId'] = Exemption(
+      reason: reason,
+      note: note.trim(),
+      date: GradeCalculator.todayIso(),
+    );
+    _persist();
+  }
+
+  void clearExemption(String activityId, String studentId) {
+    yearData.exempt.remove('$activityId|$studentId');
+    _persist();
+  }
+
+  int applyGradeToAll(
+    Activity act,
+    double note, {
+    bool onlyEmpty = true,
+    bool skipAbsent = true,
+    bool skipMissing = false,
+  }) {
     var count = 0;
     for (final s in currentStudents) {
-      final key = '$activityId|${s.id}';
+      final key = '${act.id}|${s.id}';
+      if (GradeCalculator.exInfo(yearData, act, s.id).isExempt) continue;
       if (onlyEmpty && yearData.grades.containsKey(key)) continue;
+      if (skipAbsent && GradeCalculator.absInfo(yearData, act, s.id).isAbsent) {
+        continue;
+      }
+      if (skipMissing &&
+          yearData.missing[key] == true &&
+          !yearData.grades.containsKey(key)) {
+        continue;
+      }
       yearData.grades[key] = note;
+      yearData.missing.remove(key);
       count++;
     }
     _persist();
     return count;
   }
 
-  Activity? ensureTodayParticipationActivity() {
+  void addRecovery({
+    required String studentId,
+    required String type,
+    required double prev,
+    required double nueva,
+    required String rule,
+    String obs = '',
+  }) {
+    yearData.recoveries.add(Recovery(
+      id: genUid(),
+      studentId: studentId,
+      period: period,
+      type: type,
+      prev: prev,
+      nueva: nueva,
+      rule: rule,
+      obs: obs.trim(),
+      date: GradeCalculator.todayIso(),
+    ));
+    _persist();
+  }
+
+  void deleteRecovery(String id) {
+    yearData.recoveries.removeWhere((r) => r.id == id);
+    _persist();
+  }
+
+  Activity? ensureTodayParticipationActivity({String? catId}) {
     final c = currentCourse;
     if (c == null) return null;
     final cats = currentCategories;
     if (cats.isEmpty) return null;
-    final partCat = cats.firstWhere(
-      (k) => k.name.toLowerCase().contains('particip'),
-      orElse: () => cats.first,
-    );
+    final targetCat = catId != null && cats.any((k) => k.id == catId)
+        ? cats.firstWhere((k) => k.id == catId)
+        : cats.firstWhere(
+            (k) => k.name.toLowerCase().contains('particip'),
+            orElse: () => cats.first,
+          );
     final today = GradeCalculator.todayIso();
     for (final a in yearData.activities) {
       if (a.courseId == c.id &&
-          a.catId == partCat.id &&
+          a.catId == targetCat.id &&
           a.period == period &&
           a.date == today &&
           a.name == 'Participación') {
@@ -254,7 +585,7 @@ class AppController extends ChangeNotifier {
     final created = Activity(
       id: genUid(),
       courseId: c.id,
-      catId: partCat.id,
+      catId: targetCat.id,
       period: period,
       name: 'Participación',
       date: today,
@@ -263,19 +594,21 @@ class AppController extends ChangeNotifier {
     return created;
   }
 
-  Activity? findTodayParticipationActivity() {
+  Activity? findTodayParticipationActivity({String? catId}) {
     final c = currentCourse;
     if (c == null) return null;
     final cats = currentCategories;
     if (cats.isEmpty) return null;
-    final partCat = cats.firstWhere(
-      (k) => k.name.toLowerCase().contains('particip'),
-      orElse: () => cats.first,
-    );
+    final targetCat = catId != null && cats.any((k) => k.id == catId)
+        ? cats.firstWhere((k) => k.id == catId)
+        : cats.firstWhere(
+            (k) => k.name.toLowerCase().contains('particip'),
+            orElse: () => cats.first,
+          );
     final today = GradeCalculator.todayIso();
     for (final a in yearData.activities) {
       if (a.courseId == c.id &&
-          a.catId == partCat.id &&
+          a.catId == targetCat.id &&
           a.period == period &&
           a.date == today &&
           a.name == 'Participación') {
@@ -347,6 +680,16 @@ class AppController extends ChangeNotifier {
     _persist();
   }
 
+  void setUniformNote(String studentId, String note) {
+    final c = currentCourse;
+    if (c == null) return;
+    final byCourse = yearData.att.putIfAbsent(c.id, () => {});
+    final byDate = byCourse.putIfAbsent(selectedDate, () => {});
+    final cur = byDate[studentId] ?? const AttendanceEntry();
+    byDate[studentId] = cur.copyWith(uniformNote: note.trim());
+    _persist();
+  }
+
   void setExcuse(String studentId, String? reason) {
     final c = currentCourse;
     if (c == null) return;
@@ -413,14 +756,15 @@ class AppController extends ChangeNotifier {
     _persist();
   }
 
-  // ---------- Plano del aula y grupos ----------
+  // ---------- Plano del aula (Salón + Laboratorios) y grupos ----------
   List<String?> salonLayout() {
     final c = currentCourse;
     if (c == null) return const [];
     final students = currentStudents;
     final ids = students.map((s) => s.id).toSet();
     final cols = state.settings.salonCols;
-    final total = students.isEmpty ? cols : ((students.length + cols - 1) ~/ cols) * cols;
+    final total =
+        students.isEmpty ? cols : ((students.length + cols - 1) ~/ cols) * cols;
     final key = '${c.id}|salon';
     final raw = yearData.layouts[key] ?? <String?>[];
     final seen = <String>{};
@@ -466,16 +810,156 @@ class AppController extends ChangeNotifier {
     } else if (mode == 'pref') {
       students.sort((a, b) {
         if (a.pref != b.pref) return a.pref ? -1 : 1;
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return GradeCalculator.sortKey(a, state.settings)
+            .compareTo(GradeCalculator.sortKey(b, state.settings));
       });
     }
     final cols = state.settings.salonCols;
-    final total = students.isEmpty ? cols : ((students.length + cols - 1) ~/ cols) * cols;
+    final total =
+        students.isEmpty ? cols : ((students.length + cols - 1) ~/ cols) * cols;
     final arr = List<String?>.filled(total, null);
     for (var i = 0; i < students.length; i++) {
       arr[i] = students[i].id;
     }
     yearData.layouts['${c.id}|salon'] = arr;
+    _persist();
+  }
+
+  void selectLab(String labId) {
+    selectedLabId = labId;
+    notifyListeners();
+  }
+
+  void addLab() {
+    final lab = LabConfig(
+      id: genUid(),
+      name: 'Laboratorio ${state.labs.length + 1}',
+      mesas: 8,
+      puestos: 6,
+    );
+    state.labs.add(lab);
+    selectedLabId = lab.id;
+    _persist();
+  }
+
+  void renameLab(String name) {
+    final lab = currentLab;
+    if (lab == null) return;
+    lab.name = name.trim().isEmpty ? 'Laboratorio' : name.trim();
+    _persist();
+  }
+
+  void changeLabTables(int delta) {
+    final lab = currentLab;
+    if (lab == null) return;
+    lab.mesas = (lab.mesas + delta).clamp(1, 30);
+    lab.fix();
+    _persist();
+  }
+
+  void changeLabDefaultChairs(int delta) {
+    final lab = currentLab;
+    if (lab == null) return;
+    lab.puestos = (lab.puestos + delta).clamp(1, LabConfig.stride);
+    lab.sillas = List<int>.filled(lab.mesas, lab.puestos);
+    _persist();
+  }
+
+  void changeLabTableChairs(int tableIndex, int delta) {
+    final lab = currentLab;
+    if (lab == null || tableIndex < 0 || tableIndex >= lab.sillas.length) return;
+    lab.sillas[tableIndex] =
+        (lab.sillas[tableIndex] + delta).clamp(1, LabConfig.stride);
+    _persist();
+  }
+
+  void deleteCurrentLab() {
+    final lab = currentLab;
+    if (lab == null || state.labs.length <= 1) return;
+    state.labs.removeWhere((l) => l.id == lab.id);
+    yearData.layouts.removeWhere((k, _) => k.endsWith('|lab2|${lab.id}'));
+    selectedLabId = state.labs.first.id;
+    _persist();
+  }
+
+  List<int> _labAllowedSlots(LabConfig lab) {
+    lab.fix();
+    final allowed = <int>[];
+    for (var m = 0; m < lab.mesas; m++) {
+      for (var p = 0; p < lab.sillas[m]; p++) {
+        allowed.add(m * LabConfig.stride + p);
+      }
+    }
+    return allowed;
+  }
+
+  List<String?> labLayout(LabConfig lab) {
+    final c = currentCourse;
+    if (c == null) return const [];
+    lab.fix();
+    final students = currentStudents;
+    final ids = students.map((s) => s.id).toSet();
+    final allowed = _labAllowedSlots(lab);
+    final allowedSet = allowed.toSet();
+    final total = lab.mesas * LabConfig.stride;
+    final key = '${c.id}|lab2|${lab.id}';
+    final raw = yearData.layouts[key] ?? <String?>[];
+    final seen = <String>{};
+    final out = List<String?>.filled(total, null);
+    for (var i = 0; i < total && i < raw.length; i++) {
+      final sid = raw[i];
+      if (sid != null &&
+          allowedSet.contains(i) &&
+          ids.contains(sid) &&
+          !seen.contains(sid)) {
+        out[i] = sid;
+        seen.add(sid);
+      }
+    }
+    for (final s in students) {
+      if (!seen.contains(s.id)) {
+        final open = allowed.where((j) => out[j] == null);
+        if (open.isNotEmpty) {
+          out[open.first] = s.id;
+          seen.add(s.id);
+        }
+      }
+    }
+    yearData.layouts[key] = out;
+    return out;
+  }
+
+  void swapLabSeats(LabConfig lab, int i, int j) {
+    final c = currentCourse;
+    if (c == null || i == j) return;
+    final arr = List<String?>.from(labLayout(lab));
+    if (i < 0 || j < 0 || i >= arr.length || j >= arr.length) return;
+    final tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+    yearData.layouts['${c.id}|lab2|${lab.id}'] = arr;
+    _persist();
+  }
+
+  void reorderLabSeats(LabConfig lab, String mode) {
+    final c = currentCourse;
+    if (c == null) return;
+    final students = List<Student>.from(currentStudents);
+    if (mode == 'shuffle') {
+      students.shuffle();
+    } else if (mode == 'pref') {
+      students.sort((a, b) {
+        if (a.pref != b.pref) return a.pref ? -1 : 1;
+        return GradeCalculator.sortKey(a, state.settings)
+            .compareTo(GradeCalculator.sortKey(b, state.settings));
+      });
+    }
+    final allowed = _labAllowedSlots(lab);
+    final arr = List<String?>.filled(lab.mesas * LabConfig.stride, null);
+    for (var k = 0; k < students.length && k < allowed.length; k++) {
+      arr[allowed[k]] = students[k].id;
+    }
+    yearData.layouts['${c.id}|lab2|${lab.id}'] = arr;
     _persist();
   }
 
@@ -503,6 +987,7 @@ class AppController extends ChangeNotifier {
     required int value,
     required String strategy,
     required bool onlyPresentToday,
+    LabConfig? lab,
   }) {
     final c = currentCourse;
     if (c == null) return;
@@ -511,21 +996,32 @@ class AppController extends ChangeNotifier {
       final st = attendanceOf(s.id).status;
       return st != 'A' && st != 'E';
     }).toList();
-    final teams = GradeCalculator.buildTeams(
-      yearData: yearData,
-      courseId: c.id,
-      period: period,
-      pool: pool,
-      mode: mode,
-      value: value,
-      strategy: strategy,
-      currentLayout: salonLayout(),
-    );
+    final List<List<String>> teams;
+    if (mode == 'lab' && lab != null) {
+      teams = GradeCalculator.buildLabTableTeams(
+        lab: lab,
+        labLayout: labLayout(lab),
+        pool: pool,
+      );
+    } else {
+      teams = GradeCalculator.buildTeams(
+        yearData: yearData,
+        courseId: c.id,
+        period: period,
+        pool: pool,
+        mode: mode,
+        value: value,
+        strategy: strategy,
+        passMark: state.settings.pass,
+        absMin: state.settings.absMin,
+        currentLayout: lab != null ? labLayout(lab) : salonLayout(),
+      );
+    }
     if (teams.isEmpty) return;
     yearData.groups[c.id] = CourseGroups(
       ts: DateTime.now().millisecondsSinceEpoch,
       mode: mode,
-      strat: strategy,
+      strat: mode == 'lab' && lab != null ? 'lab' : strategy,
       teams: teams,
     );
     _persist();
@@ -561,10 +1057,45 @@ class AppController extends ChangeNotifier {
     _persist();
   }
 
-  void applyTeamsToLayout() {
+  void applyTeamsToLayout({LabConfig? lab}) {
     final c = currentCourse;
     final g = currentGroups;
     if (c == null || g == null) return;
+    if (lab != null) {
+      lab.fix();
+      final arr = List<String?>.filled(lab.mesas * LabConfig.stride, null);
+      final placed = <String>{};
+      final overflow = <String>[];
+      for (var ti = 0; ti < g.teams.length; ti++) {
+        final team = g.teams[ti];
+        var idx = 0;
+        if (ti < lab.mesas) {
+          for (var p = 0; p < lab.sillas[ti] && idx < team.length; p++) {
+            arr[ti * LabConfig.stride + p] = team[idx];
+            placed.add(team[idx]);
+            idx++;
+          }
+        }
+        while (idx < team.length) {
+          overflow.add(team[idx++]);
+        }
+      }
+      final allowed = _labAllowedSlots(lab);
+      final rest = [
+        ...overflow,
+        ...currentStudents
+            .map((s) => s.id)
+            .where((id) => !placed.contains(id) && !overflow.contains(id)),
+      ];
+      for (final id in rest) {
+        final open = allowed.where((j) => arr[j] == null);
+        if (open.isNotEmpty) arr[open.first] = id;
+      }
+      yearData.layouts['${c.id}|lab2|${lab.id}'] = arr;
+      _persist();
+      return;
+    }
+
     final grouped = g.teams.expand((t) => t).toList();
     final groupedSet = grouped.toSet();
     final rest = currentStudents
@@ -573,7 +1104,8 @@ class AppController extends ChangeNotifier {
         .toList();
     final order = [...grouped, ...rest];
     final cols = state.settings.salonCols;
-    final total = order.isEmpty ? cols : ((order.length + cols - 1) ~/ cols) * cols;
+    final total =
+        order.isEmpty ? cols : ((order.length + cols - 1) ~/ cols) * cols;
     final arr = List<String?>.filled(total, null);
     for (var i = 0; i < order.length; i++) {
       arr[i] = order[i];
@@ -585,20 +1117,23 @@ class AppController extends ChangeNotifier {
   int applyTeamGrades(
     Map<int, double> teamNotes, {
     required bool skipAbsentToday,
+    Activity? targetActivity,
   }) {
     final g = currentGroups;
     if (g == null || teamNotes.isEmpty) return 0;
-    final act = ensureTodayParticipationActivity();
+    final act = targetActivity ?? ensureTodayParticipationActivity();
     if (act == null) return 0;
     var count = 0;
     teamNotes.forEach((ti, note) {
       if (ti >= 0 && ti < g.teams.length) {
         for (final sid in g.teams[ti]) {
+          if (GradeCalculator.exInfo(yearData, act, sid).isExempt) continue;
           if (skipAbsentToday) {
             final st = attendanceOf(sid).status;
             if (st == 'A' || st == 'E') continue;
           }
           yearData.grades['${act.id}|$sid'] = note;
+          yearData.missing.remove('${act.id}|$sid');
           count++;
         }
       }
