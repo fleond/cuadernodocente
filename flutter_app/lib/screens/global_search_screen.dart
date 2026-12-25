@@ -68,14 +68,14 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         ? const <PlanItem>[]
         : y.plan.where((p) {
             return _norm(p.title).contains(q) ||
-                _norm(p.note).contains(q) ||
+                _norm(p.desc).contains(q) ||
                 p.date.contains(q);
           }).take(15).toList();
 
     final obsList = q.isEmpty
         ? const <Observation>[]
         : y.obs.where((o) {
-            return _norm(o.note).contains(q) || _norm(o.act).contains(q);
+            return _norm(o.note).contains(q) || _norm(o.commitment).contains(q);
           }).take(15).toList();
 
     final total =
@@ -236,7 +236,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             ),
                             onTap: () {
                               ctrl.selectCourse(a.courseId);
-                              ctrl.setPeriod(a.period);
+                              ctrl.selectPeriod(a.period);
                               ctrl.selectCategory(a.catId);
                               ctrl.selectActivity(a.id);
                               Navigator.pop(context);

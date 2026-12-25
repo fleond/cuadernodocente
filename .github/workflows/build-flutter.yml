@@ -42,7 +42,7 @@ jobs:
           flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=android .
           rm -f test/widget_test.dart
           flutter pub get
-          dart run flutter_launcher_icons -f flutter_launcher_icons-android.yaml
+          dart run flutter_launcher_icons -f ../scripts/icons_android.yaml
 
       - name: Configurar firma, permisos Android y limpieza IzzyOnDroid
         working-directory: flutter_app
@@ -114,15 +114,20 @@ jobs:
         working-directory: flutter_app
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=windows .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item -Force -ErrorAction SilentlyContinue test/widget_test.dart
           $mainCpp = "windows/runner/main.cpp"
           if (Test-Path $mainCpp) {
             (Get-Content $mainCpp -Raw) -replace 'L"cuaderno_docente_flutter"', 'L"Cuaderno del docente"' | Set-Content $mainCpp -NoNewline
           }
           flutter pub get
-          dart run flutter_launcher_icons -f flutter_launcher_icons-windows.yaml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dart run flutter_launcher_icons -f ../scripts/icons_windows.yaml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force -Path dist-win | Out-Null
           $prefix = if ($env:IS_PROD -eq "true") { "Cuaderno-del-docente" } else { "Cuaderno-Flutter" }
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist-win/${prefix}-${env:APP_VERSION}-windows-x64-portable.zip" -Force
