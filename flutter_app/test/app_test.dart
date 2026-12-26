@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:cuaderno_docente_flutter/data/demo_data.dart';
 import 'package:cuaderno_docente_flutter/main.dart';
 import 'package:cuaderno_docente_flutter/models/models.dart';
@@ -360,6 +363,71 @@ void main() {
     expect(sB.currentYear.groups['c_10a']?.teams.length, 3);
   });
 
+  test('DriveSyncService: loopback PKCE responde /callback e ignora /favicon.ico',
+      () async {
+    final mockClient = MockClient((req) async {
+      expect(req.url.toString(), 'https://oauth2.googleapis.com/token');
+      expect(req.bodyFields['code'], 'demo_auth_code');
+      expect(req.bodyFields['redirect_uri'], endsWith('/callback'));
+      return http.Response(
+        jsonEncode({
+          'access_token': 'acc_123',
+          'refresh_token': 'ref_456',
+          'expires_in': 3600,
+        }),
+        200,
+      );
+    });
+
+    final auth = SyncAuth(
+      clientId: 'demo-client.apps.googleusercontent.com',
+      clientSecret: 'demo-secret',
+    );
+
+    Future<void>? browserSim;
+    final connected = await DriveSyncService.connectPkceLoopback(
+      auth,
+      client: mockClient,
+      onLaunchUrl: (authUri) async {
+        final redir = Uri.parse(authUri.queryParameters['redirect_uri']!);
+        final st = authUri.queryParameters['state']!;
+        expect(redir.path, '/callback');
+
+        browserSim = Future<void>(() async {
+          final localClient = HttpClient();
+          try {
+            // 1. Petición de favicon debe recibir 404 sin romper la espera
+            final favReq = await localClient.getUrl(
+              Uri.http('127.0.0.1:${redir.port}', '/favicon.ico'),
+            );
+            final favResp = await favReq.close();
+            expect(favResp.statusCode, 404);
+            await favResp.drain<void>();
+
+            // 2. Callback real de Google debe responder 200 HTML
+            final cbReq = await localClient.getUrl(
+              Uri.http('127.0.0.1:${redir.port}', redir.path, {
+                'code': 'demo_auth_code',
+                'state': st,
+              }),
+            );
+            final cbResp = await cbReq.close();
+            expect(cbResp.statusCode, 200);
+            final body = await utf8.decoder.bind(cbResp).join();
+            expect(body, contains('Cuenta conectada'));
+          } finally {
+            localClient.close(force: true);
+          }
+        });
+      },
+    );
+    await browserSim;
+
+    expect(connected.isConnected, isTrue);
+    expect(connected.refreshToken, 'ref_456');
+    expect(connected.accessToken, 'acc_123');
+  });
+
   test('Años lectivos, multiusuario con PIN y snapshots locales', () async {
     final ctrl = AppController();
     final created = ctrl.createYear(
@@ -426,6 +494,6 @@ void main() {
     );
     await tester.tap(find.text('Acerca de y diagnóstico'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Versión 2.0.0'), findsOneWidget);
+    expect(find.textContaining('Versión 2.0.1'), findsOneWidget);
   });
 }

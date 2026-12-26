@@ -1,4 +1,3 @@
-- New native Flutter edition (Android, Windows & Linux) with smoother UI and much smaller desktop builds.
-- New Modern Analytics and Minimal Ink visual themes alongside the 8 classic & special themes.
-- Global search across the school year, native .json/.csv file picker, 100% v1.3.0-compatible Google Drive PKCE/HLC sync, and 5 native PDF reports.
-- Before upgrading from v1.x, export a JSON backup or sync to Google Drive.
+- Fixes Google Drive OAuth 2.0 + PKCE sign-in on Android, Windows, and Linux by aligning the local loopback /callback route so the browser completes authorization without a 404 error or hanging.
+- Adds a Cancel button while waiting for browser authorization and clearer Google OAuth error messages.
+- Adds an end-to-end automated loopback PKCE test.
