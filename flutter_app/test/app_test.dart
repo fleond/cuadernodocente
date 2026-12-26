@@ -394,30 +394,29 @@ void main() {
         expect(redir.path, '/callback');
 
         browserSim = Future<void>(() async {
-          final localClient = HttpClient();
-          try {
-            // 1. Petición de favicon debe recibir 404 sin romper la espera
-            final favReq = await localClient.getUrl(
-              Uri.http('127.0.0.1:${redir.port}', '/favicon.ico'),
-            );
-            final favResp = await favReq.close();
-            expect(favResp.statusCode, 404);
-            await favResp.drain<void>();
-
-            // 2. Callback real de Google debe responder 200 HTML
-            final cbReq = await localClient.getUrl(
-              Uri.http('127.0.0.1:${redir.port}', redir.path, {
-                'code': 'demo_auth_code',
-                'state': st,
-              }),
-            );
-            final cbResp = await cbReq.close();
-            expect(cbResp.statusCode, 200);
-            final body = await utf8.decoder.bind(cbResp).join();
-            expect(body, contains('Cuenta conectada'));
-          } finally {
-            localClient.close(force: true);
+          Future<String> rawGet(String pathAndQuery) async {
+            final sock = await Socket.connect('127.0.0.1', redir.port);
+            try {
+              sock.write(
+                'GET $pathAndQuery HTTP/1.1\r\n'
+                'Host: 127.0.0.1:${redir.port}\r\n'
+                'Connection: close\r\n\r\n',
+              );
+              await sock.flush();
+              return await utf8.decoder.bind(sock).join();
+            } finally {
+              sock.destroy();
+            }
           }
+
+          // 1. Petición de favicon debe recibir 404 sin romper la espera
+          final favRaw = await rawGet('/favicon.ico');
+          expect(favRaw, startsWith('HTTP/1.1 404'));
+
+          // 2. Callback real de Google debe responder 200 HTML
+          final cbRaw = await rawGet('${redir.path}?code=demo_auth_code&state=$st');
+          expect(cbRaw, startsWith('HTTP/1.1 200'));
+          expect(cbRaw, contains('Cuenta conectada'));
         });
       },
     );
