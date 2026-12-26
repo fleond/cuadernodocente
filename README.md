@@ -70,12 +70,14 @@ Descarga la última versión oficial desde **[GitHub Releases](https://github.co
 
 | Sistema | Archivo | Notas de instalación |
 |---|---|---|
-| **Android** | `Cuaderno-del-docente-*.apk` | APK firmado (~3,2 MB). No requiere Google Play Services. |
-| **Windows** | `Cuaderno-del-docente-Setup-*.exe` | Instalador sin permisos de administrador. Si aparece SmartScreen, elige *Más información → Ejecutar de todas formas*. |
-| **Linux** | `Cuaderno-del-docente-*.AppImage` | Marca el archivo como ejecutable (`chmod +x`) y ábrelo con doble clic. |
+| **Android (ARM64)** | `Cuaderno-del-docente-*-arm64.apk` | Recomendado para celulares modernos (~11 MB, firmado). No requiere Google Play Services. |
+| **Android (Universal)** | `Cuaderno-del-docente-*.apk` | Compatible con cualquier arquitectura Android (~24 MB, firmado). |
+| **Windows (Instalador)** | `Cuaderno-del-docente-*-windows-x64-Setup.exe` | Instalador nativo (~11 MB) sin permisos de administrador. Si aparece SmartScreen: *Más información → Ejecutar de todas formas*. |
+| **Windows (Portable)** | `Cuaderno-del-docente-*-windows-x64-portable.zip` | Extrae y abre `cuaderno_docente_flutter.exe` sin instalar. |
+| **Linux** | `Cuaderno-del-docente-*-linux-x64.tar.gz` | Paquete nativo (~10,5 MB) con `.desktop`, ícono y script `instalar-acceso-directo.sh`. |
 | **Integridad** | `SHA256SUMS.txt` | Sumas SHA-256 de todos los instaladores publicados. |
 
-> **Actualizaciones seguras:** instalar una versión nueva encima de la anterior conserva automáticamente todos tus cursos, notas, asistencia y configuraciones.
+> **Migración desde v1.x (Web/Capacitor) a v2.0 (Flutter):** antes de instalar v2.0 encima de v1.x, exporta una copia en *Más → Copias de seguridad* o sincroniza con Google Drive. En v2.0 restaura el archivo desde *Más → Copias de seguridad → Importar archivo .json* o conecta Drive con tu código `CD-SYNC:` — los datos son 100 % compatibles. En futuras actualizaciones de v2.x los datos se conservan automáticamente.
 
 ---
 
@@ -142,48 +144,59 @@ Una sola vista visual —compatible con **Salón de clases** (filas y columnas c
   - **Código de transferencia `CD-SYNC:`** para configurar tu segundo dispositivo en segundos sin volver a escribir credenciales.
   - Sincroniza todos los años lectivos, cursos, estudiantes, categorías, notas, asistencia, nivelaciones, horario, planeación, observador, plano, grupos, plantillas y ajustes.
 
-### 🏫 9. Años lectivos, multiusuario y apariencia
-- **Años lectivos separados:** crea nuevos años copiando cursos, categorías y (opcionalmente) estudiantes sin arrastrar notas ni asistencia anteriores.
-- **Varios usuarios en un mismo dispositivo:** perfiles independientes con **PIN opcional** (4 a 8 dígitos) y archivo de Drive propio para cada docente.
-- **Apariencia personalizable:** modo **Claro**, **Oscuro** o **Automático**, 8 colores de acento, tipografía, tamaño de letra y 6 temas especiales (*Papel sepia*, *Alto contraste*, *Matrix*, *Blade Runner*, *Terminal ámbar* y *Synthwave*).
+### 🏫 9. Años lectivos, multiusuario, búsqueda global y apariencia
+- **Años lectivos separados:** crea nuevos años copiando cursos, categorías, horario y (opcionalmente) estudiantes sin arrastrar notas ni asistencia anteriores.
+- **Varios usuarios en un mismo dispositivo:** perfiles independientes con **PIN opcional** y archivo de Drive propio para cada docente.
+- **Búsqueda global instantánea:** encuentra estudiantes (por nombre, documento o acudiente), actividades, planeación y anotaciones del observador desde la lupa de la barra superior.
+- **Apariencia personalizable:** nuevos estilos **Moderno** (tarjeta *hero* con degradado y gráficas nativas de analítica) y **Cuaderno Tinta** (editorial minimalista en blanco y negro), junto a 8 temas clásicos y especiales (*Papel sepia*, *Claro*, *Oscuro*, *Alto contraste*, *Matrix*, *Blade Runner*, *Terminal ámbar* y *Synthwave*), 8 colores de acento y ajuste de tamaño de texto.
 
 ---
 
 ## 🔒 Privacidad y arquitectura
 
 - **Privacidad total:** sin cuentas obligatorias, sin anuncios, sin analíticas, sin rastreadores y sin servicios propietarios de Google Play. Lee la política completa en [PRIVACIDAD.md](PRIVACIDAD.md).
-- **Arquitectura ligera y transparente:** aplicación web offline-first en JavaScript/HTML/CSS sin dependencias de ejecución (`www/`), empaquetada con **Capacitor 6** para Android y **Electron 31** para Windows y Linux.
-- **Transparencia en compilaciones:** los instaladores oficiales se construyen de forma pública y verificable mediante [GitHub Actions](.github/workflows/publicar.yml), con pruebas automatizadas (`tests/test-sync.js`, `tests/test-fastlane.js` y `desktop/test-net.js`) y `SHA256SUMS.txt`.
+- **Arquitectura nativa en Flutter (`flutter_app/`):** código Dart modular con Material 3 y gráficas nativas (`CustomPainter`), compilado a código nativo para Android, Windows y Linux (reduciendo el peso en escritorio de ~80–107 MB en Electron a ~10–12 MB). La edición anterior v1.x (`www/` y `desktop/`) permanece como referencia histórica.
+- **Transparencia en compilaciones:** los instaladores oficiales se construyen de forma pública y verificable mediante [GitHub Actions](.github/workflows/publicar.yml), con pruebas automatizadas (`flutter test` y `tests/test-fastlane.js`) y `SHA256SUMS.txt`.
 
 ---
 
 ## 🛠️ Compilar desde el código fuente
 
-**Requisitos:** Node.js 20, Java 17 (Temurin/OpenJDK), Python 3 y Android SDK (`ANDROID_HOME`) para Android.
+**Requisitos:** Flutter (canal `stable`), Java 17 (Temurin/OpenJDK), Python 3, Node.js 20 (para validar Fastlane) y Android SDK (`ANDROID_HOME`) para Android.
 
 ```bash
 git clone https://github.com/fleond/cuadernodocente.git
 cd cuadernodocente
-npm install
-npm test
+node tests/test-fastlane.js
+cd flutter_app
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test
 ```
 
 ### Android (APK)
 ```bash
-npx cap add android
-npx cap sync android
-npx capacitor-assets generate --android || true
-python3 scripts/patch_gradle.py auto 1.3.0
-cd android
-./gradlew assembleDebug --no-daemon
+cd flutter_app
+flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=android .
+rm -f test/widget_test.dart
+flutter pub get
+dart run flutter_launcher_icons -f ../scripts/icons_android.yaml
+python3 ../scripts/patch_flutter_android.py 2.0.0 --app-dir . --production
+flutter build apk --release --split-per-abi
+flutter build apk --release
 ```
 
 ### Escritorio (Windows / Linux)
 ```bash
-cd desktop
-npm install
-node test-net.js
-npm run dist -- --linux   # o --win en Windows
+cd flutter_app
+# En Linux (requiere libgtk-3-dev, clang, cmake, ninja-build):
+flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=linux .
+flutter build linux --release
+
+# En Windows (requiere Visual Studio C++ workload):
+flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=windows .
+dart run flutter_launcher_icons -f ../scripts/icons_windows.yaml
+flutter build windows --release
 ```
 
 ---
