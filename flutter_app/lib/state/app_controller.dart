@@ -644,12 +644,21 @@ class AppController extends ChangeNotifier {
     try {
       await DriveSyncService.connectPkceLoopback(syncAuth);
       await _persistSync();
+      syncBusy = false;
+      notifyListeners();
       await syncNow(force: true);
     } catch (e) {
       syncError = e.toString().replaceFirst('Exception: ', '');
       syncBusy = false;
       notifyListeners();
     }
+  }
+
+  Future<void> cancelGoogleDriveConnect() async {
+    await DriveSyncService.cancelPkceLoopback();
+    syncBusy = false;
+    syncError = 'Autorización cancelada.';
+    notifyListeners();
   }
 
   Future<SyncRunResult?> syncNow({bool force = false}) async {

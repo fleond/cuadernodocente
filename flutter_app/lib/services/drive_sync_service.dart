@@ -659,10 +659,23 @@ class DriveSyncService {
     );
   }
 
+  static HttpServer? _activeAuthServer;
+
+  static Future<void> cancelPkceLoopback() async {
+    final s = _activeAuthServer;
+    _activeAuthServer = null;
+    if (s != null) {
+      try {
+        await s.close(force: true);
+      } catch (_) {}
+    }
+  }
+
   /// Flujo OAuth 2.0 + PKCE loopback en `127.0.0.1` (funciona en Android, Windows y Linux).
   static Future<SyncAuth> connectPkceLoopback(
     SyncAuth auth, {
     http.Client? client,
+    Future<void> Function(Uri authUri)? onLaunchUrl,
   }) async {
     final cid = auth.clientId.trim();
     final sec = auth.clientSecret.trim();
@@ -670,10 +683,12 @@ class DriveSyncService {
       throw Exception('Escribe el ID de cliente OAuth de Google.');
     }
 
+    await cancelPkceLoopback();
     final pkce = pkcePair();
     final stateTok = genUid();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final redirectUri = 'http://127.0.0.1:${server.port}/oauth';
+    _activeAuthServer = server;
+    final redirectUri = 'http://127.0.0.1:${server.port}/callback';
     final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
       'client_id': cid,
       'redirect_uri': redirectUri,
@@ -687,7 +702,15 @@ class DriveSyncService {
     });
 
     try {
-      await launchUrl(authUri, mode: LaunchMode.externalApplication);
+      if (onLaunchUrl != null) {
+        await onLaunchUrl(authUri);
+      } else {
+        final launched =
+            await launchUrl(authUri, mode: LaunchMode.externalApplication);
+        if (!launched) {
+          throw Exception('No se pudo abrir el navegador para iniciar sesión.');
+        }
+      }
 
       String? code;
       String? st;
@@ -700,7 +723,7 @@ class DriveSyncService {
           await req.response.close();
           break;
         }
-        if (req.uri.path != '/callback') {
+        if (req.uri.path != '/callback' && req.uri.path != '/oauth') {
           req.response.statusCode = HttpStatus.notFound;
           await req.response.close();
           continue;
@@ -718,7 +741,7 @@ class DriveSyncService {
             : '';
         req.response
           ..statusCode = HttpStatus.ok
-          ..headers.contentType = ContentType.html
+          ..headers.contentType = ContentType('text', 'html', charset: 'utf-8')
           ..write(
             '<!doctype html><html lang="es"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -737,7 +760,7 @@ class DriveSyncService {
 
       if (err != null) throw Exception('Google canceló la autorización: $err');
       if (code == null || st != stateTok) {
-        throw Exception('Respuesta de autorización inválida.');
+        throw Exception('Autorización cancelada o respuesta inválida.');
       }
 
       final httpClient = client ?? http.Client();
@@ -757,8 +780,12 @@ class DriveSyncService {
             .timeout(const Duration(seconds: 25));
         final data = jsonDecode(resp.body);
         if (resp.statusCode != 200 || data is! Map || data['refresh_token'] == null) {
+          final detail = data is Map
+              ? (data['error_description'] ?? data['error'] ?? '').toString()
+              : '';
           throw Exception(
-            'No se obtuvo refresh_token de Google (${resp.statusCode}).',
+            'No se obtuvo refresh_token de Google (${resp.statusCode})'
+            '${detail.isNotEmpty ? ": $detail" : "."}',
           );
         }
         auth.refreshToken = data['refresh_token'].toString();
@@ -772,6 +799,7 @@ class DriveSyncService {
         if (client == null) httpClient.close();
       }
     } finally {
+      if (identical(_activeAuthServer, server)) _activeAuthServer = null;
       await server.close(force: true);
     }
   }

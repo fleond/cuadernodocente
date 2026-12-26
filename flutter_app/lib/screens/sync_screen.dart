@@ -301,6 +301,14 @@ class _SyncScreenState extends State<SyncScreen> {
                               ? 'Esperando autorización en navegador…'
                               : 'Conectar con Google (PKCE)'),
                         ),
+                        if (ctrl.syncBusy) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: ctrl.cancelGoogleDriveConnect,
+                            icon: const Icon(Icons.close),
+                            label: const Text('Cancelar espera'),
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: () => _pasteConfigDialog(context),

@@ -1,0 +1,3 @@
+- Corrige la conexión con Google Drive mediante OAuth 2.0 + PKCE en Android, Windows y Linux (alinea la ruta local /callback para que el navegador complete la autorización sin error 404 ni quedarse esperando).
+- Añade botón «Cancelar espera» durante la autorización y mensajes de error detallados si Google rechaza las credenciales.
+- Incluye prueba automatizada de extremo a extremo para el servidor local PKCE.
