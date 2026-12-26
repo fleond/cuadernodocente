@@ -61,9 +61,9 @@ function checkLocale(loc) {
 checkLocale('en-US');
 checkLocale('es-ES');
 
-// Verificar que patch_gradle.py desactiva dependenciesInfo (limpieza de SigningBlock)
-const patchPy = fs.readFileSync(path.join(ROOT, 'scripts', 'patch_gradle.py'), 'utf8');
-assert.ok(patchPy.includes('dependenciesInfo') && patchPy.includes('includeInApk = false'),
-  'scripts/patch_gradle.py debe desactivar dependenciesInfo.includeInApk');
+// Verificar que el script de Gradle de Flutter desactiva dependenciesInfo (limpieza de SigningBlock)
+const patchFlutterPy = fs.readFileSync(path.join(ROOT, 'scripts', 'patch_flutter_android.py'), 'utf8');
+assert.ok(patchFlutterPy.includes('dependenciesInfo') && patchFlutterPy.includes('includeInApk = false'),
+  'scripts/patch_flutter_android.py debe desactivar dependenciesInfo.includeInApk');
 
 console.log('Pruebas de Fastlane (IzzyOnDroid/F-Droid) OK');

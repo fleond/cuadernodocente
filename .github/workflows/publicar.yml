@@ -1,15 +1,15 @@
 name: Publicar versión (APK, Windows y Linux)
 
-# Se ejecuta al subir una etiqueta de versión (v1.0.0) o a mano desde Actions > Run workflow
+# Se ejecuta al subir una etiqueta de versión (v2.0.0) o a mano desde Actions > Run workflow
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versión a publicar (empieza con v, por ejemplo v1.0.0)'
+        description: 'Versión a publicar (empieza con v, por ejemplo v2.0.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'v2.0.0'
 
 env:
   VERSION: ${{ github.event.inputs.version || github.ref_name }}
@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   android:
+    name: Android oficial (APK firmado + Pruebas)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,108 +39,167 @@ jobs:
         with:
           node-version: 20
 
+      - name: Validar metadatos Fastlane (IzzyOnDroid / F-Droid)
+        run: node tests/test-fastlane.js
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Instalar dependencias
-        run: npm install
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
 
-      - name: Probar motor de sincronización
-        run: npm test
-
-      - name: Crear proyecto Android
+      - name: Generar plataforma Android e íconos oficiales
+        working-directory: flutter_app
         run: |
-          npx cap add android
-          npx cap sync android
+          flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=android .
+          rm -f test/widget_test.dart
+          flutter pub get
+          dart run flutter_launcher_icons -f ../scripts/icons_android.yaml
 
-      - name: Generar iconos (si falla se usa el icono por defecto)
-        run: npx capacitor-assets generate --android || true
-
-      - name: Preparar la llave de firma
+      - name: Preparar llave de firma y configurar versión de producción
+        working-directory: flutter_app
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          python3 ../scripts/patch_flutter_android.py "${VERSION#v}" --app-dir . --production
 
-      - name: Fijar versión y firma
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python3 scripts/patch_gradle.py auto "${VERSION#v}"
-
-      - name: Compilar APK firmado
-        working-directory: android
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
-
-      - name: Verificar firma y mostrar huella
+      - name: Analizar código y ejecutar pruebas Flutter
+        working-directory: flutter_app
         run: |
-          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Compilar APKs firmados (universal y ARM64)
+        working-directory: flutter_app
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release --split-per-abi
+          flutter build apk --release
+          mkdir -p dist-apk
+          cp build/app/outputs/flutter-apk/app-release.apk "dist-apk/Cuaderno-del-docente-${VERSION#v}.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist-apk/Cuaderno-del-docente-${VERSION#v}-arm64.apk"
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
-          $APKSIGNER verify --print-certs "$APK" | grep -iE "SHA-256|Verifies"
-          cp "$APK" "Cuaderno-del-docente-${VERSION#v}.apk"
+          for f in dist-apk/*.apk; do
+            echo "== Verificando firma de $f =="
+            "$APKSIGNER" verify --print-certs "$f" | grep -iE "SHA-256|Verifies"
+          done
+          ls -lh dist-apk/
 
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: Cuaderno-del-docente-*.apk
+          path: flutter_app/dist-apk/*.apk
           if-no-files-found: error
 
-  escritorio:
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - os: windows-latest
-            objetivo: --win
-            nombre: windows
-            ruta: desktop/dist/*.exe
-          - os: ubuntu-latest
-            objetivo: --linux
-            nombre: linux
-            ruta: desktop/dist/*.AppImage
-    runs-on: ${{ matrix.os }}
+  windows:
+    name: Windows oficial (Instalador .exe + .zip)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: subosito/flutter-action@v2
         with:
-          node-version: 20
+          channel: stable
+          cache: true
 
-      - name: Copiar la app
-        shell: bash
+      - name: Compilar Windows, generar ícono e instalador .exe
+        working-directory: flutter_app
+        shell: pwsh
         run: |
-          mkdir -p desktop/app
-          cp -r www/. desktop/app/
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:VERSION.TrimStart('v')
+          flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=windows .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -Force -ErrorAction SilentlyContinue test/widget_test.dart
+          $mainCpp = "windows/runner/main.cpp"
+          if (Test-Path $mainCpp) {
+            (Get-Content $mainCpp -Raw) -replace 'L"cuaderno_docente_flutter"', 'L"Cuaderno del docente"' | Set-Content $mainCpp -NoNewline
+          }
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dart run flutter_launcher_icons -f ../scripts/icons_windows.yaml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Instalar dependencias
-        working-directory: desktop
-        run: npm install
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist-win/Cuaderno-del-docente-${ver}-windows-x64-portable.zip" -Force
 
-      - name: Probar el puente de red
-        working-directory: desktop
-        run: npm test
-
-      - name: Compilar
-        working-directory: desktop
-        shell: bash
-        run: npx electron-builder ${{ matrix.objetivo }} --publish never -c.extraMetadata.version=${VERSION#v}
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          } elseif ($iscc) {
+            $iscc = $iscc.Source
+          }
+          if (-not $iscc) { throw "Inno Setup (iscc) no encontrado en windows-latest" }
+          & $iscc "..\scripts\windows_installer.iss" `
+            "/DMyAppVersion=$ver" `
+            "/DOutputBase=Cuaderno-del-docente-${ver}-windows-x64-Setup"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist-win
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.nombre }}
-          path: ${{ matrix.ruta }}
+          name: windows
+          path: flutter_app/dist-win/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux oficial (.tar.gz + .desktop)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar librerías GTK para escritorio Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Compilar Linux y empaquetar con .desktop e ícono
+        working-directory: flutter_app
+        run: |
+          VER="${VERSION#v}"
+          flutter create --project-name cuaderno_docente_flutter --org io.github.fleond --platforms=linux .
+          rm -f test/widget_test.dart
+          if [ -f linux/runner/my_application.cc ]; then
+            sed -i 's/"cuaderno_docente_flutter"/"Cuaderno del docente"/g' linux/runner/my_application.cc
+          fi
+          flutter pub get
+          flutter build linux --release
+          mkdir -p dist-linux
+          bash ../scripts/package_linux_flutter.sh \
+            build/linux/x64/release/bundle \
+            ../resources/icon.png \
+            "dist-linux/Cuaderno-del-docente-${VER}-linux-x64.tar.gz" \
+            "Cuaderno del docente"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: flutter_app/dist-linux/*.tar.gz
           if-no-files-found: error
 
   publicar:
-    needs: [android, escritorio]
+    name: Publicar Release en GitHub
+    needs: [android, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -147,10 +207,10 @@ jobs:
           path: salida
           merge-multiple: true
 
-      - name: Sumas de verificación
+      - name: Sumas de verificación SHA-256
         working-directory: salida
         run: |
-          ls -la
+          ls -lh
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -163,10 +223,12 @@ jobs:
           generate_release_notes: true
           body: |
             ## Cómo instalar
-            - **Android:** descarga el `.apk` y ábrelo (permite instalar de esta fuente cuando el teléfono lo pida).
-            - **Windows:** descarga el `Setup .exe`. Si aparece "Windows protegió su PC": Más información → Ejecutar de todas formas.
-            - **Linux:** descarga el `.AppImage`, dale permiso de ejecución y ábrelo con doble clic.
+            - **Android:** descarga `Cuaderno-del-docente-*-arm64.apk` (más ligero, recomendado para celulares modernos) o `Cuaderno-del-docente-*.apk` (universal). Abre el archivo y permite instalar de esta fuente cuando Android lo solicite.
+            - **Windows:** descarga `Cuaderno-del-docente-*-windows-x64-Setup.exe` (instalador sin permisos de administrador) o el `.zip` portable. Si aparece *Windows protegió su PC*: *Más información → Ejecutar de todas formas*.
+            - **Linux:** descarga `Cuaderno-del-docente-*-linux-x64.tar.gz`, extráelo y ejecuta `./cuaderno_docente_flutter` (o `./instalar-acceso-directo.sh` para añadir el ícono al menú de aplicaciones).
 
-            Antes de actualizar, haz una copia: Más → Copias de seguridad. Las versiones se instalan encima sin perder datos.
-            Verifica la integridad con `SHA256SUMS.txt`.
+            > **Importante si actualizas desde v1.x (Web/Capacitor) a v2.0 (Flutter):**
+            > Antes de instalar encima, haz una copia en *Más → Copias de seguridad → Guardar copia (.json)* o sincroniza con Google Drive. Luego, en v2.0, restaura tu archivo en *Más → Copias de seguridad → Importar archivo .json* o conecta Drive con tu código `CD-SYNC:` — todos tus datos son 100 % compatibles.
+
+            Verifica la integridad de los archivos con `SHA256SUMS.txt`.
           files: salida/*

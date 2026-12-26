@@ -1,8 +1,16 @@
-name: Prototipo Flutter (Android, Windows y Linux)
+name: CI Flutter (Android, Windows y Linux)
 
 on:
   push:
-    branches: ['exp/flutter-prototype']
+    branches: ['main', 'exp/flutter-prototype']
+    paths:
+      - 'flutter_app/**'
+      - 'scripts/**'
+      - 'fastlane/**'
+      - 'resources/**'
+      - '.github/workflows/build-flutter.yml'
+  pull_request:
+    branches: ['main']
   workflow_dispatch:
     inputs:
       version:
@@ -21,10 +29,17 @@ env:
 
 jobs:
   android:
-    name: Flutter Android (APK + Firma + Pruebas)
+    name: Flutter Android (APK + Pruebas + Fastlane)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validar metadatos Fastlane
+        run: node tests/test-fastlane.js
 
       - uses: actions/setup-java@v4
         with:

@@ -1,3 +1,4 @@
-- Interactive classroom & lab seating chart: take attendance (P/A/R/E), grade participation or activities, and log 1-tap conduct notes directly from each seat.
-- Team generator (random, grade-balanced, by adjacent seats, or by lab tables), member swap, apply teams to seating chart, and team grading.
-- Flipped teacher perspective, printable seating chart & team PDFs, and Google Drive sync for saved groups.
+- New native Flutter edition (Android, Windows & Linux) with smoother UI and much smaller desktop builds.
+- New Modern Analytics and Minimal Ink visual themes alongside the 8 classic & special themes.
+- Global search across the school year, native .json/.csv file picker, 100% v1.3.0-compatible Google Drive PKCE/HLC sync, and 5 native PDF reports.
+- Before upgrading from v1.x, export a JSON backup or sync to Google Drive.

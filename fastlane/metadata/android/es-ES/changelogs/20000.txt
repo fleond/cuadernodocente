@@ -1,0 +1,4 @@
+- Nueva edición nativa en Flutter (Android, Windows y Linux) con mayor fluidez y menor peso en escritorio.
+- Nuevos estilos Moderno (analíticas con gráficas nativas) y Cuaderno Tinta (minimalista), junto a los 8 temas clásicos.
+- Búsqueda global, importación directa de archivos .json/.csv, sincronización Drive PKCE/HLC 100 % compatible con v1.3.0 y 5 PDFs nativos.
+- Si actualizas desde v1.x, haz antes copia JSON o sincroniza con Drive.
