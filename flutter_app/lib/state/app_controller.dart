@@ -637,7 +637,7 @@ class AppController extends ChangeNotifier {
     _persistSync();
   }
 
-  Future<void> connectGoogleDrivePkce() async {
+  Future<bool> connectGoogleDrivePkce() async {
     syncBusy = true;
     syncError = '';
     notifyListeners();
@@ -647,10 +647,12 @@ class AppController extends ChangeNotifier {
       syncBusy = false;
       notifyListeners();
       await syncNow(force: true);
+      return syncAuth.isConnected && syncError.isEmpty;
     } catch (e) {
       syncError = e.toString().replaceFirst('Exception: ', '');
       syncBusy = false;
       notifyListeners();
+      return false;
     }
   }
 

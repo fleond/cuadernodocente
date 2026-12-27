@@ -671,6 +671,41 @@ class DriveSyncService {
     }
   }
 
+  static String _callbackHtml({
+    required bool ok,
+    required String message,
+    required bool isAndroid,
+  }) {
+    final color = ok ? '#0B6B55' : '#A12A2A';
+    final bgBadge = ok ? '#E3F5EE' : '#FDE8E8';
+    final iconSvg = ok
+        ? '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="$color" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+        : '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="$color" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    final title = ok ? '¡Cuenta conectada con éxito!' : 'No se pudo completar la conexión';
+    final autoScript = isAndroid
+        ? "<script>setTimeout(function(){location.href='cuadernodocente://oauth-done';},150);</script>"
+        : (ok
+            ? '<script>setTimeout(function(){try{window.close();}catch(e){}},1200);</script>'
+            : '');
+    final actionBtn = isAndroid
+        ? '<a href="cuadernodocente://oauth-done" style="display:inline-block;margin-top:18px;padding:13px 24px;background:$color;color:#fff;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px">Volver a Cuaderno del docente</a>'
+        : '<button onclick="window.close()" style="margin-top:18px;padding:11px 22px;background:$color;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer">Cerrar esta pestaña</button>'
+            '<p style="margin-top:10px;font-size:12px;color:#6B7D77">Si el navegador no cierra la pestaña automáticamente, puedes cerrarla y volver a la app.</p>';
+    final safeMsg = message
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;');
+    return '<!doctype html><html lang="es"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>$title</title>$autoScript</head>'
+        '<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;background:#F3F5F8;color:#17242A;padding:20px">'
+        '<div style="background:#fff;border:1px solid #DDE3EA;border-radius:20px;padding:32px 24px;max-width:420px;width:100%;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.06)">'
+        '<div style="width:74px;height:74px;margin:0 auto 16px;border-radius:50%;background:$bgBadge;display:flex;align-items:center;justify-content:center">$iconSvg</div>'
+        '<h2 style="margin:0 0 10px;color:$color;font-size:21px">$title</h2>'
+        '<p style="margin:0;color:#475569;line-height:1.55;font-size:15px">$safeMsg</p>'
+        '$actionBtn</div></body></html>';
+  }
+
   /// Flujo OAuth 2.0 + PKCE loopback en `127.0.0.1` (funciona en Android, Windows y Linux).
   static Future<SyncAuth> connectPkceLoopback(
     SyncAuth auth, {
@@ -704,6 +739,20 @@ class DriveSyncService {
     try {
       if (onLaunchUrl != null) {
         await onLaunchUrl(authUri);
+      } else if (Platform.isAndroid) {
+        // En Android usa Chrome Custom Tabs para que el redirect HTTP 302 cierre
+        // automáticamente la pestaña y devuelva el foco a Cuaderno del docente.
+        var launched = false;
+        try {
+          launched = await launchUrl(authUri, mode: LaunchMode.inAppBrowserView);
+        } catch (_) {}
+        if (!launched) {
+          launched =
+              await launchUrl(authUri, mode: LaunchMode.externalApplication);
+        }
+        if (!launched) {
+          throw Exception('No se pudo abrir el navegador para iniciar sesión.');
+        }
       } else {
         final launched =
             await launchUrl(authUri, mode: LaunchMode.externalApplication);
@@ -712,6 +761,7 @@ class DriveSyncService {
         }
       }
 
+      HttpRequest? callbackReq;
       String? code;
       String? st;
       String? err;
@@ -728,41 +778,50 @@ class DriveSyncService {
           await req.response.close();
           continue;
         }
+        callbackReq = req;
         code = req.uri.queryParameters['code'];
         st = req.uri.queryParameters['state'];
         err = req.uri.queryParameters['error'];
-
-        final ok = code != null && err == null && st == stateTok;
-        final deepLinkScript = Platform.isAndroid
-            ? "<script>setTimeout(function(){location.href='cuadernodocente://oauth-done';},250);</script>"
-            : '';
-        final backBtn = Platform.isAndroid
-            ? '<a href="cuadernodocente://oauth-done" style="display:inline-block;margin-top:14px;padding:12px 22px;background:#0B6B55;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">Volver a la app</a>'
-            : '';
-        req.response
-          ..statusCode = HttpStatus.ok
-          ..headers.contentType = ContentType('text', 'html', charset: 'utf-8')
-          ..write(
-            '<!doctype html><html lang="es"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>${ok ? "Cuenta conectada" : "Autorización cancelada"}</title>'
-            '$deepLinkScript</head>'
-            '<body style="font-family:system-ui,sans-serif;background:#F5F6F2;color:#17302A;text-align:center;padding:48px 20px">'
-            '<div style="background:#fff;border:1px solid #DDE3DE;border-radius:16px;padding:28px 20px;max-width:400px;margin:0 auto">'
-            '<h2 style="margin:0 0 10px;color:${ok ? "#0B6B55" : "#A12A2A"}">'
-            '${ok ? "¡Cuenta conectada!" : "Autorización cancelada"}</h2>'
-            '<p style="color:#4F625C;line-height:1.5">Ya puedes volver a Cuaderno del docente.</p>'
-            '$backBtn</div></body></html>',
-          );
-        await req.response.close();
         break;
       }
 
-      if (err != null) throw Exception('Google canceló la autorización: $err');
-      if (code == null || st != stateTok) {
-        throw Exception('Autorización cancelada o respuesta inválida.');
+      Future<void> finishBrowser({
+        required bool ok,
+        required String message,
+      }) async {
+        final req = callbackReq;
+        if (req == null) return;
+        callbackReq = null;
+        if (Platform.isAndroid) {
+          // HTTP 302 en la cadena de navegación hace que Android Custom Tabs
+          // intercepte el deep link y cierre la pestaña automáticamente.
+          req.response
+            ..statusCode = HttpStatus.found
+            ..headers.set(HttpHeaders.locationHeader, 'cuadernodocente://oauth-done')
+            ..headers.contentType = ContentType('text', 'html', charset: 'utf-8')
+            ..write(_callbackHtml(ok: ok, message: message, isAndroid: true));
+        } else {
+          req.response
+            ..statusCode = ok ? HttpStatus.ok : HttpStatus.badRequest
+            ..headers.contentType = ContentType('text', 'html', charset: 'utf-8')
+            ..write(_callbackHtml(ok: ok, message: message, isAndroid: false));
+        }
+        await req.response.close();
       }
 
+      if (err != null) {
+        final msg = 'Google canceló la autorización: $err';
+        await finishBrowser(ok: false, message: msg);
+        throw Exception(msg);
+      }
+      if (code == null || st != stateTok) {
+        const msg = 'Autorización cancelada o respuesta inválida.';
+        await finishBrowser(ok: false, message: msg);
+        throw Exception(msg);
+      }
+
+      // Canjear el código ANTES de responder al navegador para mostrar una
+      // confirmación 100 % real y verificada.
       final httpClient = client ?? http.Client();
       try {
         final resp = await httpClient
@@ -783,10 +842,10 @@ class DriveSyncService {
           final detail = data is Map
               ? (data['error_description'] ?? data['error'] ?? '').toString()
               : '';
-          throw Exception(
-            'No se obtuvo refresh_token de Google (${resp.statusCode})'
-            '${detail.isNotEmpty ? ": $detail" : "."}',
-          );
+          final msg = 'No se obtuvo refresh_token de Google (${resp.statusCode})'
+              '${detail.isNotEmpty ? ": $detail" : "."}';
+          await finishBrowser(ok: false, message: msg);
+          throw Exception(msg);
         }
         auth.refreshToken = data['refresh_token'].toString();
         auth.accessToken = (data['access_token'] ?? '').toString();
@@ -794,7 +853,20 @@ class DriveSyncService {
         auth.expiresAt = DateTime.now().millisecondsSinceEpoch + expIn * 1000;
         auth.fileId = '';
         auth.mode = 'pkce';
+
+        await finishBrowser(
+          ok: true,
+          message:
+              'Tu cuenta de Google Drive ya quedó verificada y conectada con Cuaderno del docente. '
+              'Ya puedes volver a la aplicación.',
+        );
         return auth;
+      } catch (e) {
+        await finishBrowser(
+          ok: false,
+          message: e.toString().replaceFirst('Exception: ', ''),
+        );
+        rethrow;
       } finally {
         if (client == null) httpClient.close();
       }

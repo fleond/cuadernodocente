@@ -288,13 +288,22 @@ class _SyncScreenState extends State<SyncScreen> {
                         FilledButton.icon(
                           onPressed: ctrl.syncBusy
                               ? null
-                              : () {
+                              : () async {
                                   ctrl.updateSyncCredentials(
                                     clientId: _cidCtrl.text,
                                     clientSecret: _secCtrl.text,
                                     tag: _tagCtrl.text,
                                   );
-                                  ctrl.connectGoogleDrivePkce();
+                                  final ok = await ctrl.connectGoogleDrivePkce();
+                                  if (context.mounted && ok) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          '¡Conectado a Google Drive y sincronizado!',
+                                        ),
+                                      ),
+                                    );
+                                  }
                                 },
                           icon: const Icon(Icons.login),
                           label: Text(ctrl.syncBusy
