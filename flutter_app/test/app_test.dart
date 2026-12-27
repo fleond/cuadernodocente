@@ -413,10 +413,10 @@ void main() {
           final favRaw = await rawGet('/favicon.ico');
           expect(favRaw, startsWith('HTTP/1.1 404'));
 
-          // 2. Callback real de Google debe responder 200 HTML
+          // 2. Callback real de Google debe responder 200 HTML verificado tras canje de token
           final cbRaw = await rawGet('${redir.path}?code=demo_auth_code&state=$st');
           expect(cbRaw, startsWith('HTTP/1.1 200'));
-          expect(cbRaw, contains('Cuenta conectada'));
+          expect(cbRaw, contains('Cuenta conectada con éxito'));
         });
       },
     );
@@ -493,6 +493,6 @@ void main() {
     );
     await tester.tap(find.text('Acerca de y diagnóstico'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Versión 2.0.1'), findsOneWidget);
+    expect(find.textContaining('Versión 2.0.2'), findsOneWidget);
   });
 }

@@ -1,0 +1,3 @@
+- Improves returning to the app after Google Drive PKCE authorization: Android now uses Chrome Custom Tabs with an HTTP 302 deep-link redirect to close automatically.
+- Verifies token exchange with Google before responding to the browser, showing a clear verified checkmark (or exact error) and attempting auto-close on Windows/Linux.
+- Adds an in-app confirmation banner once connected and synced.
