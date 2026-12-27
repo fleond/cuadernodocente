@@ -52,6 +52,51 @@ def patch_gradle(app_dir: pathlib.Path, version_name: str, version_code: int, ap
         s, n = re.subn(r"(\n\s*buildTypes\s*\{)", dep_block + r"\1", s, count=1)
         assert n == 1, "No se encontró buildTypes en build.gradle(.kts) para dependenciesInfo"
 
+    # 2b. Core library desugaring (requerido por flutter_local_notifications en Android)
+    if "desugar_jdk_libs" not in s:
+        if is_kts:
+            s, n = re.subn(
+                r"(compileOptions\s*\{)",
+                r"\1\n        isCoreLibraryDesugaringEnabled = true",
+                s,
+                count=1,
+            )
+            assert n == 1, "No se encontró compileOptions en build.gradle.kts"
+            if re.search(r"\bdependencies\s*\{", s):
+                s, _ = re.subn(
+                    r"(dependencies\s*\{)",
+                    r'\1\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
+                    s,
+                    count=1,
+                )
+            else:
+                s += (
+                    "\n\ndependencies {\n"
+                    '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n'
+                    "}\n"
+                )
+        else:
+            s, n = re.subn(
+                r"(compileOptions\s*\{)",
+                r"\1\n        coreLibraryDesugaringEnabled true",
+                s,
+                count=1,
+            )
+            assert n == 1, "No se encontró compileOptions en build.gradle"
+            if re.search(r"\bdependencies\s*\{", s):
+                s, _ = re.subn(
+                    r"(dependencies\s*\{)",
+                    r"\1\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'",
+                    s,
+                    count=1,
+                )
+            else:
+                s += (
+                    "\n\ndependencies {\n"
+                    "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n"
+                    "}\n"
+                )
+
     # 3. Firma de producción (opcional si no existen secretos en pruebas)
     env = {
         k: os.environ.get(k, "")
@@ -128,15 +173,20 @@ def patch_manifest(app_dir: pathlib.Path, label: str) -> None:
     # 1. Nombre visible de la app
     ms = re.sub(r'android:label="[^"]*"', f'android:label="{label}"', ms, count=1)
 
-    # 2. Permiso INTERNET (necesario para Google Drive en compilaciones release)
-    if "android.permission.INTERNET" not in ms:
-        ms, n = re.subn(
-            r"(<manifest[^>]*>)",
-            r'\1\n    <uses-permission android:name="android.permission.INTERNET" />',
-            ms,
-            count=1,
-        )
-        assert n == 1, "No se encontró etiqueta <manifest> en AndroidManifest.xml"
+    # 2. Permisos INTERNET y notificaciones locales (recordatorios de clase/copia)
+    for perm in (
+        "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+    ):
+        if perm not in ms:
+            ms, n = re.subn(
+                r"(<manifest[^>]*>)",
+                rf'\1\n    <uses-permission android:name="{perm}" />',
+                ms,
+                count=1,
+            )
+            assert n == 1, "No se encontró etiqueta <manifest> en AndroidManifest.xml"
 
     # 3. Deep link cuadernodocente://oauth-done para regresar del navegador tras OAuth PKCE
     if 'android:scheme="cuadernodocente"' not in ms:

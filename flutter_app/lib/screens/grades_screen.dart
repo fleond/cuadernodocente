@@ -5,6 +5,7 @@ import '../services/grade_calculator.dart';
 import '../state/app_controller.dart';
 import 'categories_screen.dart';
 import 'recoveries_screen.dart';
+import 'rubrics_screen.dart';
 
 class GradesScreen extends StatefulWidget {
   final AppController ctrl;
@@ -92,6 +93,13 @@ class _GradesScreenState extends State<GradesScreen> {
                 MaterialPageRoute(builder: (_) => CategoriesScreen(ctrl: ctrl)),
               ),
               icon: const Icon(Icons.pie_chart_outline),
+            ),
+            IconButton.filledTonal(
+              tooltip: 'Rúbricas y listas de cotejo',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => RubricsScreen(ctrl: ctrl)),
+              ),
+              icon: const Icon(Icons.checklist_rtl),
             ),
             IconButton.filledTonal(
               tooltip: 'Nivelaciones y recuperaciones',
@@ -202,6 +210,18 @@ class _GradesScreenState extends State<GradesScreen> {
                   icon: const Icon(Icons.done_all, size: 18),
                   label: const Text('Misma nota'),
                 ),
+                OutlinedButton.icon(
+                  onPressed: students.isEmpty
+                      ? null
+                      : () => showRubricEvalSheet(
+                            context: context,
+                            ctrl: ctrl,
+                            activity: currentAct,
+                            students: students,
+                          ),
+                  icon: const Icon(Icons.checklist_rtl, size: 18),
+                  label: const Text('Con rúbrica'),
+                ),
               ],
             ),
           ],
@@ -234,6 +254,12 @@ class _GradesScreenState extends State<GradesScreen> {
                 passMark: ctrl.state.settings.pass,
                 absMin: ctrl.state.settings.absMin,
               );
+              final defLevel = GradeCalculator.levelForGrade(
+                defInfo.value,
+                ctrl.state.settings.scale,
+              );
+              final hasRubricEval = currentAct != null &&
+                  ctrl.rubricEvalFor(currentAct.id, s.id) != null;
               final isRisk = defInfo.value != null &&
                   defInfo.value! < ctrl.state.settings.pass;
 
@@ -278,6 +304,36 @@ class _GradesScreenState extends State<GradesScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (defLevel != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: parseHexColor(defLevel.colorHex, cs.primary)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            defLevel.shortLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color:
+                                  parseHexColor(defLevel.colorHex, cs.primary),
+                            ),
+                          ),
+                        ),
+                      if (hasRubricEval)
+                        Text(
+                          '· Rúbrica',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: cs.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       if (eff.kind == 'ex')
                         Text(
                           '· Eximido (${GradeCalculator.exemptionLabels[eff.exemption?.reason] ?? ""})',
@@ -368,6 +424,8 @@ class _GradesScreenState extends State<GradesScreen> {
                   (c) => DataColumn(label: Text('${c.name}\n${c.pct}%')),
                 ),
                 DataColumn(label: Text('Def. P${ctrl.period}')),
+                if (ctrl.state.settings.scale.enabled)
+                  const DataColumn(label: Text('Desempeño')),
               ],
               rows: students.map((s) {
                 final defInfo = GradeCalculator.finalGradeInfo(
@@ -377,6 +435,10 @@ class _GradesScreenState extends State<GradesScreen> {
                   ctrl.period,
                   passMark: ctrl.state.settings.pass,
                   absMin: ctrl.state.settings.absMin,
+                );
+                final defLevel = GradeCalculator.levelForGrade(
+                  defInfo.value,
+                  ctrl.state.settings.scale,
                 );
                 final low = defInfo.value != null &&
                     defInfo.value! < ctrl.state.settings.pass;
@@ -403,6 +465,16 @@ class _GradesScreenState extends State<GradesScreen> {
                       color: low ? cs.error : cs.primary,
                     ),
                   )),
+                  if (ctrl.state.settings.scale.enabled)
+                    DataCell(Text(
+                      defLevel?.shortLabel ?? '–',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: defLevel != null
+                            ? parseHexColor(defLevel.colorHex, cs.primary)
+                            : cs.onSurfaceVariant,
+                      ),
+                    )),
                 ]);
               }).toList(),
             ),
@@ -476,8 +548,9 @@ class _GradesScreenState extends State<GradesScreen> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          decoration: const InputDecoration(
-                            labelText: 'Otra nota (1,0 a 5,0)',
+                          decoration: InputDecoration(
+                            labelText:
+                                'Otra nota (${GradeCalculator.formatNote(ctrl.state.settings.scale.minGrade)} a ${GradeCalculator.formatNote(ctrl.state.settings.scale.maxGrade)})',
                           ),
                           onSubmitted: (_) => _commitGrade(ctx, act, s, textCtrl.text),
                         ),
@@ -519,6 +592,22 @@ class _GradesScreenState extends State<GradesScreen> {
                             _showExemptionDialog(context, act, s);
                           },
                         ),
+                      ActionChip(
+                        avatar: const Icon(Icons.checklist_rtl, size: 16),
+                        label: const Text('Evaluar con rúbrica'),
+                        onPressed: () {
+                          final list = ctrl.currentStudents;
+                          final si = list.indexWhere((e) => e.id == s.id);
+                          Navigator.pop(ctx);
+                          showRubricEvalSheet(
+                            context: context,
+                            ctrl: ctrl,
+                            activity: act,
+                            students: list,
+                            initialIndex: si < 0 ? 0 : si,
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ],
@@ -536,7 +625,7 @@ class _GradesScreenState extends State<GradesScreen> {
       Navigator.pop(ctx);
       return;
     }
-    final parsed = GradeCalculator.parseNote(text);
+    final parsed = ctrl.parseGrade(text);
     if (parsed != null) {
       ctrl.setGrade(act.id, s.id, parsed);
       Navigator.pop(ctx);

@@ -93,6 +93,19 @@ class _SyncScreenState extends State<SyncScreen> {
                           'Última sincronización: ${_fmtTs(sm.lastSync)}\nArchivo: ${ctrl.syncFileName}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                        const SizedBox(height: 6),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text(
+                            'Sincronización automática',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: const Text(
+                            'Sincroniza al abrir la app, al volver a primer plano y 25 s después de editar',
+                          ),
+                          value: ctrl.state.settings.autoSyncDrive,
+                          onChanged: ctrl.setAutoSyncDrive,
+                        ),
                         if (ctrl.syncError.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Container(

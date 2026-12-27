@@ -91,12 +91,111 @@ class GradeCalculator {
     return n.toStringAsFixed(1).replaceAll('.', ',');
   }
 
-  static double? parseNote(String raw) {
+  static double? parseNote(String raw, {double min = 1.0, double max = 5.0}) {
     final cleaned = raw.trim().replaceAll(',', '.');
     if (cleaned.isEmpty) return null;
     final v = double.tryParse(cleaned);
-    if (v == null || v < 1.0 || v > 5.0) return null;
+    if (v == null || v < min || v > max) return null;
     return (v * 10).round() / 10.0;
+  }
+
+  /// Devuelve el nivel de desempeño (SIEE / escala institucional) para una nota.
+  static ScaleLevel? levelForGrade(double? note, PerformanceScale scale) {
+    if (note == null || !scale.enabled || scale.levels.isEmpty) return null;
+    final sorted = List<ScaleLevel>.from(scale.levels)
+      ..sort((a, b) => b.minScore.compareTo(a.minScore));
+    for (final lvl in sorted) {
+      if (note + 1e-6 >= lvl.minScore) return lvl;
+    }
+    return sorted.last;
+  }
+
+  /// Distribución de estudiantes por nivel de desempeño en un curso y periodo.
+  static List<({ScaleLevel level, int count})> scaleDistribution(
+    YearData y,
+    String courseId,
+    int period,
+    AppSettings settings,
+  ) {
+    final scale = settings.scale;
+    if (!scale.enabled || scale.levels.isEmpty) return const [];
+    final sorted = List<ScaleLevel>.from(scale.levels)
+      ..sort((a, b) => b.minScore.compareTo(a.minScore));
+    final counts = {for (final l in sorted) l.label: 0};
+    for (final s in activeStudents(y, courseId)) {
+      final def = finalGrade(
+        y,
+        s.id,
+        courseId,
+        period,
+        passMark: settings.pass,
+        absMin: settings.absMin,
+      );
+      final lvl = levelForGrade(def, scale);
+      if (lvl != null) {
+        counts[lvl.label] = (counts[lvl.label] ?? 0) + 1;
+      }
+    }
+    return sorted.map((l) => (level: l, count: counts[l.label] ?? 0)).toList();
+  }
+
+  /// Calcula la nota ponderada de una rúbrica o lista de cotejo según los niveles seleccionados.
+  static double? scoreRubric(
+    Rubric rubric,
+    Map<String, String> selections, {
+    double minGrade = 1.0,
+    double maxGrade = 5.0,
+  }) {
+    double numSum = 0;
+    double denSum = 0;
+    for (final c in rubric.criteria) {
+      final selId = selections[c.id];
+      if (selId == null) continue;
+      final matches = c.levels.where((l) => l.id == selId);
+      if (matches.isEmpty) continue;
+      final w = c.weight > 0 ? c.weight.toDouble() : 1.0;
+      numSum += matches.first.points * w;
+      denSum += w;
+    }
+    if (denSum == 0) return null;
+    final raw = (numSum / denSum).clamp(minGrade, maxGrade);
+    return (raw * 10).round() / 10.0;
+  }
+
+  /// Genera retroalimentación legible de una evaluación con rúbrica lista para enviar al acudiente.
+  static String formatRubricFeedback(
+    Rubric rubric,
+    RubricEval eval, {
+    String? studentName,
+    String? activityName,
+    PerformanceScale? scale,
+  }) {
+    final buf = StringBuffer();
+    if (activityName != null && activityName.isNotEmpty) {
+      buf.writeln('Actividad: $activityName');
+    }
+    if (studentName != null && studentName.isNotEmpty) {
+      buf.writeln('Estudiante: $studentName');
+    }
+    final lvl = scale != null ? levelForGrade(eval.score, scale) : null;
+    buf.writeln(
+      'Nota (${rubric.name}): ${formatNote(eval.score)}${lvl != null ? " — ${lvl.label}" : ""}',
+    );
+    buf.writeln('Desglose:');
+    for (final c in rubric.criteria) {
+      final selId = eval.selections[c.id];
+      final matches = selId == null
+          ? const <RubricLevel>[]
+          : c.levels.where((l) => l.id == selId);
+      if (matches.isNotEmpty) {
+        final lv = matches.first;
+        buf.writeln('• ${c.name}: ${lv.label} (${formatNote(lv.points)})');
+      }
+    }
+    if (eval.note.trim().isNotEmpty) {
+      buf.writeln('Observación: ${eval.note.trim()}');
+    }
+    return buf.toString().trim();
   }
 
   static ({String n, String a}) splitName(Student s, AppSettings settings) {
@@ -569,6 +668,7 @@ class GradeCalculator {
       'Estudiante',
       ...cats.map((c) => '${c.name} (${c.pct}%)'),
       'Definitiva P$period',
+      if (settings.scale.enabled) 'Desempeño',
     ];
     final rows = [header];
     for (final s in students) {
@@ -580,6 +680,7 @@ class GradeCalculator {
         passMark: settings.pass,
         absMin: settings.absMin,
       );
+      final lvl = levelForGrade(def.value, settings.scale);
       rows.add([
         displayName(s, settings),
         ...cats.map((c) => formatNote(categoryAverage(
@@ -591,6 +692,7 @@ class GradeCalculator {
               absMin: settings.absMin,
             ))),
         formatNote(def.value) + (def.recovered ? ' (R)' : ''),
+        if (settings.scale.enabled) lvl?.label ?? '',
       ]);
     }
     return rows.map((r) => r.join('\t')).join('\n');

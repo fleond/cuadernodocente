@@ -12,6 +12,7 @@ import 'package:cuaderno_docente_flutter/services/drive_sync_service.dart';
 import 'package:cuaderno_docente_flutter/services/grade_calculator.dart';
 import 'package:cuaderno_docente_flutter/services/notice_service.dart';
 import 'package:cuaderno_docente_flutter/services/pdf_service.dart';
+import 'package:cuaderno_docente_flutter/services/reminder_service.dart';
 import 'package:cuaderno_docente_flutter/state/app_controller.dart';
 
 void main() {
@@ -451,6 +452,79 @@ void main() {
     expect(AppController.verifyPin(laura, '9999'), isFalse);
   });
 
+  test('Escala SIEE, rúbricas ponderadas, sincronización de rúbricas y recordatorios',
+      () {
+    final ctrl = AppController();
+    final scale = ctrl.state.settings.scale;
+    expect(GradeCalculator.levelForGrade(4.8, scale)?.label, 'Superior');
+    expect(GradeCalculator.levelForGrade(4.2, scale)?.label, 'Alto');
+    expect(GradeCalculator.levelForGrade(3.2, scale)?.label, 'Básico');
+    expect(GradeCalculator.levelForGrade(2.5, scale)?.label, 'Bajo');
+
+    final dist = GradeCalculator.scaleDistribution(
+      ctrl.yearData,
+      ctrl.currentCourse!.id,
+      ctrl.period,
+      ctrl.state.settings,
+    );
+    expect(dist.length, 4);
+
+    // Rúbrica ponderada y guardado de evaluación
+    final rub = Rubric.sampleRubric();
+    ctrl.addRubric(rub);
+    final sel = {
+      rub.criteria[0].id: 'sup', // 5.0 * 40
+      rub.criteria[1].id: 'alt', // 4.2 * 35
+      rub.criteria[2].id: 'bas', // 3.3 * 25
+    };
+    final score = GradeCalculator.scoreRubric(rub, sel);
+    // (200 + 147 + 82.5) / 100 = 4.295 -> 4.3
+    expect(score, 4.3);
+
+    final act = ctrl.yearData.activities.first;
+    final stu = ctrl.currentStudents.first;
+    ctrl.saveRubricEval(
+      act.id,
+      stu.id,
+      RubricEval(
+        rubricId: rub.id,
+        selections: sel,
+        note: 'Buen dominio del tema',
+        score: score!,
+      ),
+    );
+    expect(ctrl.yearData.grades['${act.id}|${stu.id}'], 4.3);
+
+    final fb = GradeCalculator.formatRubricFeedback(
+      rub,
+      ctrl.rubricEvalFor(act.id, stu.id)!,
+      studentName: stu.name,
+      activityName: act.name,
+      scale: scale,
+    );
+    expect(fb, contains('Alto'));
+    expect(fb, contains('Dominio conceptual'));
+
+    // Round-trip de sincronización Drive incluyendo rúbrica y evaluación
+    final smA = SyncMeta();
+    final mergedA = DriveSyncService.computeMerge(ctrl.state, smA, null, 2000000);
+    final sB = AppState.empty();
+    final smB = SyncMeta();
+    DriveSyncService.computeMerge(sB, smB, mergedA.payload, 2001000);
+    expect(sB.rubrics.length, 1);
+    expect(sB.currentYear.rubricEvals['${act.id}|${stu.id}']?.score, 4.3);
+
+    // Cálculo de próxima notificación semanal (lunes 07:00 con 10 min antes -> 06:50)
+    final mondayMorning = DateTime(2026, 3, 2, 6, 30); // Lunes 06:30
+    final next = ReminderService.computeNextWeeklyTrigger(
+      weekday: DateTime.monday,
+      hhmm: '07:00',
+      minutesBefore: 10,
+      now: mondayMorning,
+    );
+    expect(next, DateTime(2026, 3, 2, 6, 50));
+  });
+
   testWidgets('Renderiza estilos Moderno y Cuaderno Tinta y navega pestañas',
       (tester) async {
     final ctrl = AppController();
@@ -464,6 +538,7 @@ void main() {
     ctrl.setTheme('tinta');
     await tester.pumpAndSettle();
     expect(find.text('INICIO'), findsOneWidget);
+    expect(find.text('Desempeños (Escala SIEE)'), findsOneWidget);
 
     await tester.tap(find.text('Notas').last);
     await tester.pumpAndSettle();
@@ -493,6 +568,6 @@ void main() {
     );
     await tester.tap(find.text('Acerca de y diagnóstico'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Versión 2.0.2'), findsOneWidget);
+    expect(find.textContaining('Versión 2.1.0'), findsOneWidget);
   });
 }

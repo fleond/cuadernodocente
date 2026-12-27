@@ -1,3 +1,3 @@
-- Mejora el cierre y retorno tras autorizar Google Drive con PKCE: en Android abre Chrome Custom Tabs y regresa automáticamente a la app mediante redirección HTTP 302.
-- Verifica el canje real del token con Google antes de confirmar en el navegador, mostrando un aviso visual claro de éxito (o el error exacto) e intentando cerrar la pestaña en Windows y Linux.
-- Añade notificación de confirmación dentro de la app al terminar la conexión y primera sincronización.
+- Rúbricas de evaluación y listas de cotejo reutilizables: evalúa por criterios desde Notas, calcula la nota automáticamente, copia retroalimentación e inclúyela en el PDF.
+- Escala de valoración institucional (SIEE / desempeños Superior, Alto, Básico, Bajo, 0-10, 0-100 o letras A-F) editable y visible en Inicio, Notas, Planilla e Informes PDF.
+- Sincronización automática inteligente con Google Drive y recordatorios locales en Android antes de cada clase y copia semanal.
