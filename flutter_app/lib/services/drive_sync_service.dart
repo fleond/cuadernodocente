@@ -335,6 +335,7 @@ class DriveSyncService {
       d.layouts.forEach((k, v) => put('${p}y:$k', v));
       d.groups.forEach((k, v) => put('${p}u:$k', v.toJson()));
       d.rubricEvals.forEach((k, v) => put('${p}e:$k', v.toJson()));
+      d.gradeMods.forEach((k, v) => put('${p}d:$k', v.toJson()));
     });
 
     for (final l in state.labs) {
@@ -525,6 +526,13 @@ class DriveSyncService {
         } else if (val is Map) {
           d.rubricEvals[r] =
               RubricEval.fromJson(Map<String, dynamic>.from(val));
+        }
+        break;
+      case 'd':
+        if (del) {
+          d.gradeMods.remove(r);
+        } else if (val is Map) {
+          d.gradeMods[r] = GradeMod.fromJson(Map<String, dynamic>.from(val));
         }
         break;
     }
