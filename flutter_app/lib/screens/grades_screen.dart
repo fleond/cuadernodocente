@@ -210,8 +210,9 @@ class _GradesScreenState extends State<GradesScreen> {
     );
 
     if (isWide) {
-      // Modo horizontal / tableta / escritorio: barra en una sola fila compacta
+      // Modo horizontal / tableta / escritorio: barra en una sola fila desplazable sin desbordes
       return Container(
+        width: double.infinity,
         padding: pad,
         decoration: embedded
             ? null
@@ -220,27 +221,41 @@ class _GradesScreenState extends State<GradesScreen> {
                   bottom: BorderSide(color: cs.outlineVariant, width: 0.8),
                 ),
               ),
-        child: Row(
-          children: [
-            Expanded(child: periodChips),
-            const SizedBox(width: 8),
-            modeSwitch,
-            const SizedBox(width: 8),
-            newNoteBtn,
-            const SizedBox(width: 6),
-            toolIcons,
-            const SizedBox(width: 8),
-            Chip(
-              visualDensity: VisualDensity.compact,
-              label: Text(
-                'Prom. ${GradeCalculator.formatNote(avg)}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ...List.generate(ctrl.state.settings.nper, (i) {
+                final p = i + 1;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text('P$p'),
+                    selected: ctrl.period == p,
+                    onSelected: (_) => ctrl.selectPeriod(p),
+                  ),
+                );
+              }),
+              const SizedBox(width: 6),
+              modeSwitch,
+              const SizedBox(width: 8),
+              newNoteBtn,
+              const SizedBox(width: 6),
+              toolIcons,
+              const SizedBox(width: 8),
+              Chip(
+                visualDensity: VisualDensity.compact,
+                label: Text(
+                  'Prom. ${GradeCalculator.formatNote(avg)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
