@@ -1,0 +1,3 @@
+- Aprovechamiento total de la ventana maximizada en Windows, Linux y tabletas (sin límite de 940 px en Notas, Asistencia y Plano) con expansión automática de la columna final.
+- Comentario u observación individual en cada calificación (siempre disponible en el cuadro de nota con indicador visual en la celda).
+- Nueva columna «Comentarios» al final de la Planilla para cada estudiante (resumen del periodo, comentarios en notas, acceso al Observador, copia Excel/TSV e inclusión en el PDF).

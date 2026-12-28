@@ -1178,6 +1178,7 @@ class AppController extends ChangeNotifier {
     yearData.exempt.removeWhere((k, _) => k.startsWith('$id|'));
     yearData.rubricEvals.removeWhere((k, _) => k.startsWith('$id|'));
     yearData.gradeMods.removeWhere((k, _) => k.startsWith('$id|'));
+    yearData.gradeNotes.removeWhere((k, _) => k.startsWith('$id|'));
     selectedActId = null;
     _syncSelection();
     _persist();
@@ -1185,6 +1186,41 @@ class AppController extends ChangeNotifier {
 
   GradeMod? gradeModFor(String activityId, String studentId) =>
       yearData.gradeMods['$activityId|$studentId'];
+
+  String gradeNoteFor(String activityId, String studentId) =>
+      yearData.gradeNotes['$activityId|$studentId'] ??
+      yearData.gradeMods['$activityId|$studentId']?.note ??
+      '';
+
+  void setGradeNote(String activityId, String studentId, String note) {
+    final key = '$activityId|$studentId';
+    final clean = note.trim();
+    if (clean.isEmpty) {
+      yearData.gradeNotes.remove(key);
+    } else {
+      yearData.gradeNotes[key] = clean;
+    }
+    _persist();
+  }
+
+  String periodCommentFor(String courseId, int p, String studentId) =>
+      yearData.periodComments['$courseId|$p|$studentId'] ?? '';
+
+  void setPeriodComment(
+    String courseId,
+    int p,
+    String studentId,
+    String text,
+  ) {
+    final key = '$courseId|$p|$studentId';
+    final clean = text.trim();
+    if (clean.isEmpty) {
+      yearData.periodComments.remove(key);
+    } else {
+      yearData.periodComments[key] = clean;
+    }
+    _persist();
+  }
 
   double? setGradeWithMode({
     required String activityId,
@@ -1195,6 +1231,13 @@ class AppController extends ChangeNotifier {
     String obs = '',
   }) {
     final key = '$activityId|$studentId';
+    final cleanObs = obs.trim();
+    if (cleanObs.isEmpty) {
+      yearData.gradeNotes.remove(key);
+    } else {
+      yearData.gradeNotes[key] = cleanObs;
+    }
+
     if (note == null) {
       yearData.gradeMods.remove(key);
       setGrade(activityId, studentId, null);
@@ -1229,7 +1272,7 @@ class AppController extends ChangeNotifier {
       raw: note,
       rule: mode == 'niv' ? rule : 'replace',
       date: GradeCalculator.todayIso(),
-      note: obs.trim(),
+      note: cleanObs,
     );
     setGrade(activityId, studentId, finalScore);
     return finalScore;

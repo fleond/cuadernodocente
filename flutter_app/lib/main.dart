@@ -136,13 +136,16 @@ class _CuadernoFlutterAppState extends State<CuadernoFlutterApp>
                               ),
                               const VerticalDivider(width: 1),
                               Expanded(
-                                child: Center(
-                                  child: ConstrainedBox(
-                                    constraints:
-                                        const BoxConstraints(maxWidth: 940),
-                                    child: pages[_tab],
-                                  ),
-                                ),
+                                child: (_tab == 1 || _tab == 2 || _tab == 3)
+                                    ? pages[_tab]
+                                    : Center(
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 1280,
+                                          ),
+                                          child: pages[_tab],
+                                        ),
+                                      ),
                               ),
                             ],
                           )

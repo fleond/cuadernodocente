@@ -336,6 +336,8 @@ class DriveSyncService {
       d.groups.forEach((k, v) => put('${p}u:$k', v.toJson()));
       d.rubricEvals.forEach((k, v) => put('${p}e:$k', v.toJson()));
       d.gradeMods.forEach((k, v) => put('${p}d:$k', v.toJson()));
+      d.gradeNotes.forEach((k, v) => put('${p}v:$k', v));
+      d.periodComments.forEach((k, v) => put('${p}w:$k', v));
     });
 
     for (final l in state.labs) {
@@ -533,6 +535,20 @@ class DriveSyncService {
           d.gradeMods.remove(r);
         } else if (val is Map) {
           d.gradeMods[r] = GradeMod.fromJson(Map<String, dynamic>.from(val));
+        }
+        break;
+      case 'v':
+        if (del || val == null || val.toString().trim().isEmpty) {
+          d.gradeNotes.remove(r);
+        } else {
+          d.gradeNotes[r] = val.toString();
+        }
+        break;
+      case 'w':
+        if (del || val == null || val.toString().trim().isEmpty) {
+          d.periodComments.remove(r);
+        } else {
+          d.periodComments[r] = val.toString();
         }
         break;
     }

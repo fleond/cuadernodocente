@@ -5,6 +5,7 @@ import '../services/grade_calculator.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 import 'categories_screen.dart';
+import 'observer_screen.dart';
 import 'recoveries_screen.dart';
 import 'rubrics_screen.dart';
 
@@ -71,6 +72,7 @@ class _GradesScreenState extends State<GradesScreen> {
                   cats: cats,
                   students: students,
                   isWide: isWide,
+                  availableWidth: constraints.maxWidth,
                 ),
               ),
             ],
@@ -209,6 +211,48 @@ class _GradesScreenState extends State<GradesScreen> {
       ],
     );
 
+    final courses = ctrl.yearData.courses;
+    final courseSelector = courses.length > 1
+        ? PopupMenuButton<String>(
+            tooltip: 'Cambiar de curso',
+            onSelected: ctrl.selectCourse,
+            itemBuilder: (_) => courses
+                .map((c) => PopupMenuItem(
+                      value: c.id,
+                      child: Text(
+                        c.subject.isEmpty ? c.name : '${c.name} · ${c.subject}',
+                        style: TextStyle(
+                          fontWeight: c.id == course.id
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ))
+                .toList(),
+            child: Chip(
+              visualDensity: VisualDensity.compact,
+              avatar: const Icon(Icons.class_outlined, size: 15),
+              label: Text(
+                '${course.name} ▾',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          )
+        : Chip(
+            visualDensity: VisualDensity.compact,
+            avatar: const Icon(Icons.class_outlined, size: 15),
+            label: Text(
+              course.name,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+              ),
+            ),
+          );
+
     if (isWide) {
       // Modo horizontal / tableta / escritorio: barra en una sola fila desplazable sin desbordes
       return Container(
@@ -225,6 +269,8 @@ class _GradesScreenState extends State<GradesScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
+              courseSelector,
+              const SizedBox(width: 8),
               ...List.generate(ctrl.state.settings.nper, (i) {
                 final p = i + 1;
                 return Padding(
@@ -330,6 +376,7 @@ class _GradesScreenState extends State<GradesScreen> {
     required List<GradeCategory> cats,
     required List<Student> students,
     required bool isWide,
+    required double availableWidth,
   }) {
     final cs = Theme.of(context).colorScheme;
     final isInk = AppTheme.isMinimalInk(ctrl.state.settings.themeId);
@@ -380,14 +427,27 @@ class _GradesScreenState extends State<GradesScreen> {
       return (cat: cat, acts: acts);
     }).toList();
 
-    final leftWidth = isWide ? 204.0 : 150.0;
-    final actColW = isWide ? 86.0 : 76.0;
-    final catAvgW = isWide ? 60.0 : 52.0;
-    final defColW = isWide ? 74.0 : 64.0;
+    final leftWidth = isWide ? 216.0 : 150.0;
+    final actColW = isWide ? 94.0 : 76.0;
+    final catAvgW = isWide ? 64.0 : 52.0;
+    final defColW = isWide ? 78.0 : 64.0;
     final catHeadH = 34.0;
     final actHeadH = 48.0;
     final headTotalH = catHeadH + actHeadH;
     final rowH = isWide ? 48.0 : 52.0;
+
+    // Ancho dinámico de la columna Comentarios: llena el 100 % de la ventana en Windows/escritorio
+    final baseCatsWidth = catGroups.fold<double>(
+      0,
+      (sum, g) => sum + (g.acts.isEmpty ? 1 : g.acts.length) * actColW + catAvgW,
+    );
+    final summaryWidth = defColW + (showScale ? defColW : 0);
+    final minCommentsW = isWide ? 220.0 : 150.0;
+    final remainingW = availableWidth - leftWidth - baseCatsWidth - summaryWidth;
+    final commentsColW =
+        remainingW > minCommentsW ? remainingW : minCommentsW;
+    final periodActs =
+        catGroups.expand((g) => g.acts).toList(growable: false);
 
     final dayAtt = ctrl.yearData.att[course.id]?[ctrl.selectedDate] ?? const {};
     final shortToday = ctrl.selectedDate.length >= 10
@@ -689,6 +749,7 @@ class _GradesScreenState extends State<GradesScreen> {
                               decoration: BoxDecoration(
                                 color: cs.primaryContainer,
                                 border: Border(
+                                  right: BorderSide(color: cs.outlineVariant),
                                   bottom: BorderSide(color: cs.primary),
                                 ),
                               ),
@@ -698,6 +759,35 @@ class _GradesScreenState extends State<GradesScreen> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
                                   color: cs.onPrimaryContainer,
+                                ),
+                              ),
+                            ),
+                            // Cabecera de Comentarios (estilo cuadernodeldocente.com)
+                            Container(
+                              width: commentsColW,
+                              height: catHeadH,
+                              alignment: Alignment.centerLeft,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                color: isInk
+                                    ? const Color(0xFF18181B)
+                                    : cs.tertiaryContainer,
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: isInk
+                                        ? const Color(0xFF18181B)
+                                        : cs.tertiary,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                'Comentarios',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: isInk
+                                      ? Colors.white
+                                      : cs.onTertiaryContainer,
                                 ),
                               ),
                             ),
@@ -872,6 +962,7 @@ class _GradesScreenState extends State<GradesScreen> {
                                   color:
                                       cs.primaryContainer.withValues(alpha: 0.6),
                                   border: Border(
+                                    right: BorderSide(color: cs.outlineVariant),
                                     bottom: BorderSide(color: cs.outlineVariant),
                                   ),
                                 ),
@@ -884,6 +975,28 @@ class _GradesScreenState extends State<GradesScreen> {
                                   ),
                                 ),
                               ),
+                            Container(
+                              width: commentsColW,
+                              height: actHeadH,
+                              alignment: Alignment.centerLeft,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                color: cs.surfaceContainerHigh,
+                                border: Border(
+                                  bottom: BorderSide(color: cs.outlineVariant),
+                                ),
+                              ),
+                              child: Text(
+                                'Observaciones del estudiante',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
 
@@ -1035,6 +1148,10 @@ class _GradesScreenState extends State<GradesScreen> {
                                   decoration: BoxDecoration(
                                     color: stripe,
                                     border: Border(
+                                      right: BorderSide(
+                                        color: cs.outlineVariant
+                                            .withValues(alpha: 0.7),
+                                      ),
                                       bottom: BorderSide(
                                         color: cs.outlineVariant
                                             .withValues(alpha: 0.6),
@@ -1067,6 +1184,95 @@ class _GradesScreenState extends State<GradesScreen> {
                                           ),
                                         ),
                                 ),
+                              // Columna Comentarios / Observaciones del estudiante
+                              Builder(
+                                builder: (context) {
+                                  final comment = ctrl.periodCommentFor(
+                                    course.id,
+                                    ctrl.period,
+                                    s.id,
+                                  );
+                                  final noteCount = periodActs
+                                      .where((a) =>
+                                          ctrl.gradeNoteFor(a.id, s.id).isNotEmpty)
+                                      .length;
+                                  return InkWell(
+                                    onTap: () => _showStudentCommentsDialog(
+                                      context,
+                                      course: course,
+                                      student: s,
+                                      periodActs: periodActs,
+                                    ),
+                                    child: Container(
+                                      width: commentsColW,
+                                      height: rowH,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      alignment: Alignment.centerLeft,
+                                      decoration: BoxDecoration(
+                                        color: stripe,
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: cs.outlineVariant
+                                                .withValues(alpha: 0.6),
+                                            width: 0.7,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              comment.isNotEmpty
+                                                  ? comment
+                                                  : (noteCount > 0
+                                                      ? '$noteCount comentario(s) en notas'
+                                                      : '+ Observación'),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: comment.isNotEmpty
+                                                    ? cs.onSurface
+                                                    : cs.onSurfaceVariant
+                                                        .withValues(alpha: 0.75),
+                                                fontStyle: comment.isEmpty
+                                                    ? FontStyle.italic
+                                                    : FontStyle.normal,
+                                              ),
+                                            ),
+                                          ),
+                                          if (noteCount > 0) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 5,
+                                                vertical: 1,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: cs.primaryContainer,
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                '$noteCount',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: cs.onPrimaryContainer,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                             ],
                           );
                         }),
@@ -1103,6 +1309,7 @@ class _GradesScreenState extends State<GradesScreen> {
         ctrl.yearData.missing['${act.id}|${s.id}'] == true;
     final mod = ctrl.gradeModFor(act.id, s.id);
     final hasRubric = ctrl.rubricEvalFor(act.id, s.id) != null;
+    final hasComment = ctrl.gradeNoteFor(act.id, s.id).isNotEmpty;
 
     String text = '–';
     Color bg = Colors.transparent;
@@ -1201,6 +1408,16 @@ class _GradesScreenState extends State<GradesScreen> {
                       fontWeight: FontWeight.w900,
                     ),
                   ),
+                ),
+              ),
+            if (hasComment)
+              Positioned(
+                right: 3,
+                bottom: 2,
+                child: Icon(
+                  Icons.comment_outlined,
+                  size: 10,
+                  color: fg.withValues(alpha: 0.8),
                 ),
               ),
           ],
@@ -1655,7 +1872,7 @@ class _GradesScreenState extends State<GradesScreen> {
       textCtrl.selection = TextSelection.fromPosition(
         TextPosition(offset: textCtrl.text.length),
       );
-      obsCtrl.text = mod?.note ?? '';
+      obsCtrl.text = ctrl.gradeNoteFor(act.id, st.id);
       mode = mod?.kind ?? 'normal';
       nivRule = mod?.rule ?? 'replace';
     }
@@ -1707,6 +1924,7 @@ class _GradesScreenState extends State<GradesScreen> {
                 activityId: act.id,
                 studentId: s.id,
                 note: null,
+                obs: obsCtrl.text,
               );
               return true;
             }
@@ -1927,18 +2145,23 @@ class _GradesScreenState extends State<GradesScreen> {
                       ),
                   ],
 
-                  if (mode != 'normal') ...[
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: obsCtrl,
-                      decoration: InputDecoration(
-                        labelText: mode == 'niv'
-                            ? 'Observación de nivelación (opcional)'
-                            : 'Motivo de la corrección (opcional)',
-                        isDense: true,
-                      ),
+                  const SizedBox(height: 10),
+                  // Siempre visible: observación o comentario de esta calificación
+                  TextField(
+                    controller: obsCtrl,
+                    maxLines: 2,
+                    minLines: 1,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.comment_outlined, size: 19),
+                      labelText: mode == 'niv'
+                          ? 'Observación de nivelación (opcional)'
+                          : (mode == 'cor'
+                              ? 'Motivo de la corrección (opcional)'
+                              : 'Comentario u observación de esta nota'),
+                      hintText: 'Ej.: Excelente sustento, faltó punto 3...',
+                      isDense: true,
                     ),
-                  ],
+                  ),
 
                   const SizedBox(height: 10),
                   Wrap(
@@ -2047,6 +2270,98 @@ class _GradesScreenState extends State<GradesScreen> {
     );
     textCtrl.dispose();
     obsCtrl.dispose();
+  }
+
+  Future<void> _showStudentCommentsDialog(
+    BuildContext context, {
+    required Course course,
+    required Student student,
+    required List<Activity> periodActs,
+  }) async {
+    final tc = TextEditingController(
+      text: ctrl.periodCommentFor(course.id, ctrl.period, student.id),
+    );
+    final noteItems = <({String actName, String note})>[];
+    for (final a in periodActs) {
+      final n = ctrl.gradeNoteFor(a.id, student.id);
+      if (n.isNotEmpty) {
+        noteItems.add((actName: a.name, note: n));
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Comentarios · ${ctrl.displayName(student)}'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${course.name} · Periodo ${ctrl.period}',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: tc,
+                  maxLines: 4,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Observación general del periodo',
+                    hintText:
+                        'Fortalezas, recomendaciones o comentarios para el boletín / informe PDF...',
+                  ),
+                ),
+                if (noteItems.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Comentarios en notas de este periodo',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  ...noteItems.map(
+                    (it) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '• ${it.actName}: ${it.note}',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => ObserverScreen(ctrl: ctrl)),
+              );
+            },
+            icon: const Icon(Icons.policy_outlined, size: 17),
+            label: const Text('Observador'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              ctrl.setPeriodComment(course.id, ctrl.period, student.id, tc.text);
+              Navigator.pop(ctx);
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    tc.dispose();
   }
 
   Future<void> _showExemptionDialog(
