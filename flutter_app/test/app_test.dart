@@ -538,6 +538,8 @@ void main() {
     ctrl.setTheme('tinta');
     await tester.pumpAndSettle();
     expect(find.text('INICIO'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
     expect(find.text('Desempeños (Escala SIEE)'), findsOneWidget);
 
     await tester.tap(find.text('Notas').last);
