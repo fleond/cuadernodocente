@@ -548,12 +548,34 @@ void main() {
     expect(corScore, 4.1);
     expect(ctrl.gradeModFor(act.id, stu.id)?.kind, 'cor');
 
+    // Comentarios por nota y comentario del periodo por estudiante + Drive sync
+    ctrl.setGradeNote(act.id, stu.id, 'Excelente presentación oral');
+    ctrl.setPeriodComment(
+      ctrl.currentCourse!.id,
+      ctrl.period,
+      stu.id,
+      'Mantiene gran progreso y constancia',
+    );
+    expect(ctrl.gradeNoteFor(act.id, stu.id), 'Excelente presentación oral');
+    expect(
+      ctrl.periodCommentFor(ctrl.currentCourse!.id, ctrl.period, stu.id),
+      'Mantiene gran progreso y constancia',
+    );
+
     final smC = SyncMeta();
     final mergedC = DriveSyncService.computeMerge(ctrl.state, smC, null, 2002000);
     final sC = AppState.empty();
     DriveSyncService.computeMerge(sC, SyncMeta(), mergedC.payload, 2003000);
     expect(sC.currentYear.gradeMods['${act.id}|${stu.id}']?.kind, 'cor');
     expect(sC.currentYear.gradeMods['${act.id}|${stu.id}']?.prev, 2.2);
+    expect(
+      sC.currentYear.gradeNotes['${act.id}|${stu.id}'],
+      'Excelente presentación oral',
+    );
+    expect(
+      sC.currentYear.periodComments['${ctrl.currentCourse!.id}|${ctrl.period}|${stu.id}'],
+      'Mantiene gran progreso y constancia',
+    );
   });
 
   testWidgets('Renderiza estilos Moderno y Cuaderno Tinta y navega pestañas',
@@ -579,6 +601,7 @@ void main() {
     expect(find.text('Nueva nota'), findsOneWidget);
     expect(find.text('Estudiante'), findsOneWidget);
     expect(find.textContaining('Tareas ('), findsOneWidget);
+    expect(find.text('Comentarios'), findsOneWidget);
 
     await tester.tap(find.text('Plano').last);
     await tester.pumpAndSettle();
@@ -604,6 +627,6 @@ void main() {
     );
     await tester.tap(find.text('Acerca de y diagnóstico'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Versión 2.2.0'), findsOneWidget);
+    expect(find.textContaining('Versión 2.3.0'), findsOneWidget);
   });
 }

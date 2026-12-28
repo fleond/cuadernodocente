@@ -337,6 +337,10 @@ class PdfService {
                       }
                     }
                   }
+                  final gNote = (y.gradeNotes['${a.id}|${student.id}'] ?? '').trim();
+                  if (gNote.isNotEmpty && !rDetail.contains(gNote)) {
+                    rDetail = rDetail.isEmpty ? gNote : '$rDetail · $gNote';
+                  }
                   rows.add(pw.TableRow(children: [
                     _td(rDetail.isEmpty
                         ? '   ${a.name}'
@@ -413,6 +417,23 @@ class PdfService {
                       ],
                     ),
                   ),
+                  if ((y.periodComments['${course.id}|$p|${student.id}'] ?? '')
+                      .trim()
+                      .isNotEmpty) ...[
+                    pw.SizedBox(height: 4),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.all(6),
+                      decoration: pw.BoxDecoration(
+                        color: const PdfColor.fromInt(0xFFFAFBF9),
+                        border: pw.Border.all(color: _line, width: 0.4),
+                        borderRadius: pw.BorderRadius.circular(3),
+                      ),
+                      child: pw.Text(
+                        'Comentarios del periodo $p: ${y.periodComments['${course.id}|$p|${student.id}']!.trim()}',
+                        style: const pw.TextStyle(fontSize: 9, color: _ink),
+                      ),
+                    ),
+                  ],
                   pw.SizedBox(height: 8),
                 ],
               );

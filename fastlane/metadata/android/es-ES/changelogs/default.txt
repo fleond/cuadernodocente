@@ -1,4 +1,3 @@
-- Planilla interactiva como vista principal de Notas: muestra todas las actividades agrupadas por categoría con autoajuste al girar el dispositivo y columna fija de estudiantes.
-- Asistencia visible y editable en 1 toque (P/A; pulsación larga para R/E) dentro de la planilla.
-- Al tocar una nota: Guardar, Siguiente estudiante o Cancelar, y opción de Nivelación o Corrección.
-- Botón «Nueva nota» y pulsación larga en el título para «Misma nota a todos».
+- Aprovechamiento total de la ventana maximizada en Windows, Linux y tabletas (sin límite de 940 px en Notas, Asistencia y Plano) con expansión automática de la columna final.
+- Comentario u observación individual en cada calificación (siempre disponible en el cuadro de nota con indicador visual en la celda).
+- Nueva columna «Comentarios» al final de la Planilla para cada estudiante (resumen del periodo, comentarios en notas, acceso al Observador, copia Excel/TSV e inclusión en el PDF).

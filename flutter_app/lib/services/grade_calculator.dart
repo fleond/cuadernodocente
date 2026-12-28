@@ -669,6 +669,7 @@ class GradeCalculator {
       ...cats.map((c) => '${c.name} (${c.pct}%)'),
       'Definitiva P$period',
       if (settings.scale.enabled) 'Desempeño',
+      'Comentarios',
     ];
     final rows = [header];
     for (final s in students) {
@@ -681,6 +682,9 @@ class GradeCalculator {
         absMin: settings.absMin,
       );
       final lvl = levelForGrade(def.value, settings.scale);
+      final comment = (y.periodComments['$courseId|$period|${s.id}'] ?? '')
+          .replaceAll(RegExp(r'[\r\n\t]+'), ' ')
+          .trim();
       rows.add([
         displayName(s, settings),
         ...cats.map((c) => formatNote(categoryAverage(
@@ -693,6 +697,7 @@ class GradeCalculator {
             ))),
         formatNote(def.value) + (def.recovered ? ' (R)' : ''),
         if (settings.scale.enabled) lvl?.label ?? '',
+        comment,
       ]);
     }
     return rows.map((r) => r.join('\t')).join('\n');

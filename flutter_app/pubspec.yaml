@@ -1,7 +1,7 @@
 name: cuaderno_docente_flutter
 description: Cuaderno del docente en Flutter (Android, Windows y Linux).
 publish_to: 'none'
-version: 2.2.0+20200
+version: 2.3.0+20300
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

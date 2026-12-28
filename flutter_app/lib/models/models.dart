@@ -1173,6 +1173,8 @@ class YearData {
   List<PendingNotice> avisos;
   Map<String, RubricEval> rubricEvals; // aid|sid -> RubricEval
   Map<String, GradeMod> gradeMods; // aid|sid -> GradeMod (niv/cor)
+  Map<String, String> gradeNotes; // aid|sid -> comentario de la nota
+  Map<String, String> periodComments; // cid|period|sid -> comentario general del periodo
 
   YearData({
     List<Course>? courses,
@@ -1193,6 +1195,8 @@ class YearData {
     List<PendingNotice>? avisos,
     Map<String, RubricEval>? rubricEvals,
     Map<String, GradeMod>? gradeMods,
+    Map<String, String>? gradeNotes,
+    Map<String, String>? periodComments,
   })  : courses = courses ?? [],
         students = students ?? [],
         categories = categories ?? {},
@@ -1210,7 +1214,9 @@ class YearData {
         plan = plan ?? [],
         avisos = avisos ?? [],
         rubricEvals = rubricEvals ?? {},
-        gradeMods = gradeMods ?? {};
+        gradeMods = gradeMods ?? {},
+        gradeNotes = gradeNotes ?? {},
+        periodComments = periodComments ?? {};
 
   factory YearData.fromJson(Map<String, dynamic> j) {
     final cats = <String, List<GradeCategory>>{};
@@ -1318,6 +1324,24 @@ class YearData {
       });
     }
 
+    final gradeNotes = <String, String>{};
+    if (j['gradeNotes'] is Map) {
+      (j['gradeNotes'] as Map).forEach((k, v) {
+        if (v != null && v.toString().trim().isNotEmpty) {
+          gradeNotes[k.toString()] = v.toString();
+        }
+      });
+    }
+
+    final periodComments = <String, String>{};
+    if (j['periodComments'] is Map) {
+      (j['periodComments'] as Map).forEach((k, v) {
+        if (v != null && v.toString().trim().isNotEmpty) {
+          periodComments[k.toString()] = v.toString();
+        }
+      });
+    }
+
     return YearData(
       courses: (j['courses'] is List)
           ? (j['courses'] as List)
@@ -1377,6 +1401,8 @@ class YearData {
           : [],
       rubricEvals: rubricEvals,
       gradeMods: gradeMods,
+      gradeNotes: gradeNotes,
+      periodComments: periodComments,
     );
   }
 
@@ -1408,6 +1434,8 @@ class YearData {
           'rubricEvals': rubricEvals.map((k, v) => MapEntry(k, v.toJson())),
         if (gradeMods.isNotEmpty)
           'gradeMods': gradeMods.map((k, v) => MapEntry(k, v.toJson())),
+        if (gradeNotes.isNotEmpty) 'gradeNotes': gradeNotes,
+        if (periodComments.isNotEmpty) 'periodComments': periodComments,
       };
 }
 

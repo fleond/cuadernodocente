@@ -1,0 +1,3 @@
+- Full-width layout on maximized Windows, Linux, and tablet screens for Grades, Attendance, and Seating charts, with automatic stretching of the Comments column.
+- Individual comment/observation field always available in the grading sheet with a visual indicator on commented cells.
+- New «Comentarios» column at the end of the Gradebook for each student (period notes, summary of per-grade comments, quick Observer link, Excel/TSV export, and Student PDF integration).
