@@ -177,6 +177,7 @@ class Activity {
   final int period;
   final String name;
   final String date;
+  final String rubricId;
 
   const Activity({
     required this.id,
@@ -185,9 +186,16 @@ class Activity {
     required this.period,
     required this.name,
     required this.date,
+    this.rubricId = '',
   });
 
-  Activity copyWith({String? name, String? date, String? catId, int? period}) =>
+  Activity copyWith({
+    String? name,
+    String? date,
+    String? catId,
+    int? period,
+    String? rubricId,
+  }) =>
       Activity(
         id: id,
         courseId: courseId,
@@ -195,6 +203,7 @@ class Activity {
         period: period ?? this.period,
         name: name ?? this.name,
         date: date ?? this.date,
+        rubricId: rubricId ?? this.rubricId,
       );
 
   factory Activity.fromJson(Map<String, dynamic> j) => Activity(
@@ -204,6 +213,7 @@ class Activity {
         period: (j['period'] is num) ? (j['period'] as num).toInt() : 1,
         name: (j['name'] ?? 'Actividad').toString(),
         date: (j['date'] ?? '').toString(),
+        rubricId: (j['rubricId'] ?? '').toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -213,6 +223,409 @@ class Activity {
         'period': period,
         'name': name,
         'date': date,
+        if (rubricId.isNotEmpty) 'rubricId': rubricId,
+      };
+}
+
+class ScaleLevel {
+  final String label;
+  final String shortLabel;
+  final double minScore;
+  final String colorHex;
+
+  const ScaleLevel({
+    required this.label,
+    required this.shortLabel,
+    required this.minScore,
+    required this.colorHex,
+  });
+
+  ScaleLevel copyWith({
+    String? label,
+    String? shortLabel,
+    double? minScore,
+    String? colorHex,
+  }) =>
+      ScaleLevel(
+        label: label ?? this.label,
+        shortLabel: shortLabel ?? this.shortLabel,
+        minScore: minScore ?? this.minScore,
+        colorHex: colorHex ?? this.colorHex,
+      );
+
+  factory ScaleLevel.fromJson(Map<String, dynamic> j) => ScaleLevel(
+        label: (j['label'] ?? 'Nivel').toString(),
+        shortLabel: (j['short'] ?? j['label'] ?? 'Niv.').toString(),
+        minScore: (j['min'] is num) ? (j['min'] as num).toDouble() : 1.0,
+        colorHex: (j['color'] ?? '#0B6B55').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'short': shortLabel,
+        'min': minScore,
+        'color': colorHex,
+      };
+}
+
+class PerformanceScale {
+  final bool enabled;
+  final String presetId; // col_siee | latam_10 | pct_100 | letras | custom
+  final double minGrade;
+  final double maxGrade;
+  final List<ScaleLevel> levels;
+
+  const PerformanceScale({
+    this.enabled = true,
+    this.presetId = 'col_siee',
+    this.minGrade = 1.0,
+    this.maxGrade = 5.0,
+    required this.levels,
+  });
+
+  static PerformanceScale preset(String id) {
+    switch (id) {
+      case 'latam_10':
+        return const PerformanceScale(
+          enabled: true,
+          presetId: 'latam_10',
+          minGrade: 0.0,
+          maxGrade: 10.0,
+          levels: [
+            ScaleLevel(label: 'Excelente', shortLabel: 'Exc.', minScore: 9.0, colorHex: '#0B6B55'),
+            ScaleLevel(label: 'Sobresaliente', shortLabel: 'Sob.', minScore: 8.0, colorHex: '#1F4E8C'),
+            ScaleLevel(label: 'Aceptable', shortLabel: 'Acep.', minScore: 6.0, colorHex: '#B45309'),
+            ScaleLevel(label: 'Insuficiente', shortLabel: 'Ins.', minScore: 0.0, colorHex: '#A12A2A'),
+          ],
+        );
+      case 'pct_100':
+        return const PerformanceScale(
+          enabled: true,
+          presetId: 'pct_100',
+          minGrade: 0.0,
+          maxGrade: 100.0,
+          levels: [
+            ScaleLevel(label: 'Excelente', shortLabel: 'Exc.', minScore: 90.0, colorHex: '#0B6B55'),
+            ScaleLevel(label: 'Bueno', shortLabel: 'Bueno', minScore: 80.0, colorHex: '#1F4E8C'),
+            ScaleLevel(label: 'Aprobado', shortLabel: 'Aprob.', minScore: 60.0, colorHex: '#B45309'),
+            ScaleLevel(label: 'Reprobado', shortLabel: 'Repr.', minScore: 0.0, colorHex: '#A12A2A'),
+          ],
+        );
+      case 'letras':
+        return const PerformanceScale(
+          enabled: true,
+          presetId: 'letras',
+          minGrade: 1.0,
+          maxGrade: 5.0,
+          levels: [
+            ScaleLevel(label: 'A (Sobresaliente)', shortLabel: 'A', minScore: 4.5, colorHex: '#0B6B55'),
+            ScaleLevel(label: 'B (Bueno)', shortLabel: 'B', minScore: 3.8, colorHex: '#1F4E8C'),
+            ScaleLevel(label: 'C (Suficiente)', shortLabel: 'C', minScore: 3.0, colorHex: '#B45309'),
+            ScaleLevel(label: 'D (Por mejorar)', shortLabel: 'D', minScore: 2.0, colorHex: '#C2410C'),
+            ScaleLevel(label: 'F (Insuficiente)', shortLabel: 'F', minScore: 1.0, colorHex: '#A12A2A'),
+          ],
+        );
+      case 'col_siee':
+      default:
+        return const PerformanceScale(
+          enabled: true,
+          presetId: 'col_siee',
+          minGrade: 1.0,
+          maxGrade: 5.0,
+          levels: [
+            ScaleLevel(label: 'Superior', shortLabel: 'Sup.', minScore: 4.6, colorHex: '#0B6B55'),
+            ScaleLevel(label: 'Alto', shortLabel: 'Alto', minScore: 4.0, colorHex: '#1F4E8C'),
+            ScaleLevel(label: 'Básico', shortLabel: 'Bás.', minScore: 3.0, colorHex: '#B45309'),
+            ScaleLevel(label: 'Bajo', shortLabel: 'Bajo', minScore: 1.0, colorHex: '#A12A2A'),
+          ],
+        );
+    }
+  }
+
+  PerformanceScale copyWith({
+    bool? enabled,
+    String? presetId,
+    double? minGrade,
+    double? maxGrade,
+    List<ScaleLevel>? levels,
+  }) =>
+      PerformanceScale(
+        enabled: enabled ?? this.enabled,
+        presetId: presetId ?? this.presetId,
+        minGrade: minGrade ?? this.minGrade,
+        maxGrade: maxGrade ?? this.maxGrade,
+        levels: levels ?? this.levels,
+      );
+
+  factory PerformanceScale.fromJson(Map<String, dynamic>? j) {
+    if (j == null) return PerformanceScale.preset('col_siee');
+    final rawLevels = (j['levels'] is List)
+        ? (j['levels'] as List)
+            .whereType<Map>()
+            .map((e) => ScaleLevel.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : <ScaleLevel>[];
+    final def = PerformanceScale.preset((j['preset'] ?? 'col_siee').toString());
+    return PerformanceScale(
+      enabled: j['enabled'] != false,
+      presetId: (j['preset'] ?? 'col_siee').toString(),
+      minGrade: (j['min'] is num) ? (j['min'] as num).toDouble() : def.minGrade,
+      maxGrade: (j['max'] is num) ? (j['max'] as num).toDouble() : def.maxGrade,
+      levels: rawLevels.isNotEmpty ? rawLevels : def.levels,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'preset': presetId,
+        'min': minGrade,
+        'max': maxGrade,
+        'levels': levels.map((l) => l.toJson()).toList(),
+      };
+}
+
+class RubricLevel {
+  final String id;
+  final String label;
+  final double points;
+  final String desc;
+
+  const RubricLevel({
+    required this.id,
+    required this.label,
+    required this.points,
+    this.desc = '',
+  });
+
+  RubricLevel copyWith({String? label, double? points, String? desc}) =>
+      RubricLevel(
+        id: id,
+        label: label ?? this.label,
+        points: points ?? this.points,
+        desc: desc ?? this.desc,
+      );
+
+  factory RubricLevel.fromJson(Map<String, dynamic> j) => RubricLevel(
+        id: (j['id'] ?? genUid()).toString(),
+        label: (j['label'] ?? 'Nivel').toString(),
+        points: (j['pts'] is num) ? (j['pts'] as num).toDouble() : 3.0,
+        desc: (j['desc'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'pts': points,
+        if (desc.isNotEmpty) 'desc': desc,
+      };
+}
+
+class RubricCriterion {
+  final String id;
+  final String name;
+  final int weight;
+  final List<RubricLevel> levels;
+
+  const RubricCriterion({
+    required this.id,
+    required this.name,
+    this.weight = 1,
+    required this.levels,
+  });
+
+  RubricCriterion copyWith({
+    String? name,
+    int? weight,
+    List<RubricLevel>? levels,
+  }) =>
+      RubricCriterion(
+        id: id,
+        name: name ?? this.name,
+        weight: weight ?? this.weight,
+        levels: levels ?? this.levels,
+      );
+
+  factory RubricCriterion.fromJson(Map<String, dynamic> j) => RubricCriterion(
+        id: (j['id'] ?? genUid()).toString(),
+        name: (j['name'] ?? 'Criterio').toString(),
+        weight: (j['w'] is num) ? (j['w'] as num).toInt().clamp(1, 100) : 1,
+        levels: (j['levels'] is List)
+            ? (j['levels'] as List)
+                .whereType<Map>()
+                .map((e) => RubricLevel.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+            : [],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'w': weight,
+        'levels': levels.map((l) => l.toJson()).toList(),
+      };
+}
+
+class Rubric {
+  final String id;
+  final String name;
+  final String kind; // rubrica | cotejo
+  final List<RubricCriterion> criteria;
+  final int created;
+
+  const Rubric({
+    required this.id,
+    required this.name,
+    this.kind = 'rubrica',
+    required this.criteria,
+    this.created = 0,
+  });
+
+  Rubric copyWith({
+    String? name,
+    String? kind,
+    List<RubricCriterion>? criteria,
+  }) =>
+      Rubric(
+        id: id,
+        name: name ?? this.name,
+        kind: kind ?? this.kind,
+        criteria: criteria ?? this.criteria,
+        created: created,
+      );
+
+  static List<RubricLevel> defaultRubricLevels() => const [
+        RubricLevel(id: 'sup', label: 'Superior', points: 5.0, desc: 'Domina el criterio con autonomía y precisión'),
+        RubricLevel(id: 'alt', label: 'Alto', points: 4.2, desc: 'Cumple adecuadamente con mínimos ajustes'),
+        RubricLevel(id: 'bas', label: 'Básico', points: 3.3, desc: 'Cumple lo esencial con apoyo ocasional'),
+        RubricLevel(id: 'baj', label: 'Bajo', points: 2.0, desc: 'Presenta dificultades y requiere refuerzo'),
+      ];
+
+  static List<RubricLevel> defaultChecklistLevels() => const [
+        RubricLevel(id: 'si', label: 'Logrado', points: 5.0),
+        RubricLevel(id: 'pro', label: 'En proceso', points: 3.5),
+        RubricLevel(id: 'no', label: 'No logrado', points: 1.5),
+      ];
+
+  static Rubric sampleRubric() => Rubric(
+        id: genUid(),
+        name: 'Rúbrica de exposición / taller',
+        kind: 'rubrica',
+        created: DateTime.now().millisecondsSinceEpoch,
+        criteria: [
+          RubricCriterion(
+            id: genUid(),
+            name: 'Dominio conceptual',
+            weight: 40,
+            levels: defaultRubricLevels(),
+          ),
+          RubricCriterion(
+            id: genUid(),
+            name: 'Procedimiento y claridad',
+            weight: 35,
+            levels: defaultRubricLevels(),
+          ),
+          RubricCriterion(
+            id: genUid(),
+            name: 'Presentación y participación',
+            weight: 25,
+            levels: defaultRubricLevels(),
+          ),
+        ],
+      );
+
+  static Rubric sampleChecklist() => Rubric(
+        id: genUid(),
+        name: 'Lista de cotejo de laboratorio',
+        kind: 'cotejo',
+        created: DateTime.now().millisecondsSinceEpoch,
+        criteria: [
+          RubricCriterion(
+            id: genUid(),
+            name: 'Trae materiales y normas de seguridad',
+            weight: 25,
+            levels: defaultChecklistLevels(),
+          ),
+          RubricCriterion(
+            id: genUid(),
+            name: 'Sigue el procedimiento experimental',
+            weight: 35,
+            levels: defaultChecklistLevels(),
+          ),
+          RubricCriterion(
+            id: genUid(),
+            name: 'Registra observaciones y conclusiones',
+            weight: 25,
+            levels: defaultChecklistLevels(),
+          ),
+          RubricCriterion(
+            id: genUid(),
+            name: 'Deja la mesa limpia y ordenada',
+            weight: 15,
+            levels: defaultChecklistLevels(),
+          ),
+        ],
+      );
+
+  factory Rubric.fromJson(Map<String, dynamic> j) => Rubric(
+        id: (j['id'] ?? genUid()).toString(),
+        name: (j['name'] ?? 'Rúbrica').toString(),
+        kind: (j['kind'] == 'cotejo') ? 'cotejo' : 'rubrica',
+        criteria: (j['criteria'] is List)
+            ? (j['criteria'] as List)
+                .whereType<Map>()
+                .map((e) =>
+                    RubricCriterion.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+            : [],
+        created: (j['created'] is num) ? (j['created'] as num).toInt() : 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'kind': kind,
+        'criteria': criteria.map((c) => c.toJson()).toList(),
+        'created': created,
+      };
+}
+
+class RubricEval {
+  final String rubricId;
+  final Map<String, String> selections; // criterionId -> levelId
+  final String note;
+  final double score;
+  final int ts;
+
+  const RubricEval({
+    required this.rubricId,
+    required this.selections,
+    this.note = '',
+    required this.score,
+    this.ts = 0,
+  });
+
+  factory RubricEval.fromJson(Map<String, dynamic> j) {
+    final sel = <String, String>{};
+    if (j['sel'] is Map) {
+      (j['sel'] as Map).forEach((k, v) {
+        if (v != null) sel[k.toString()] = v.toString();
+      });
+    }
+    return RubricEval(
+      rubricId: (j['rid'] ?? '').toString(),
+      selections: sel,
+      note: (j['note'] ?? '').toString(),
+      score: (j['score'] is num) ? (j['score'] as num).toDouble() : 0.0,
+      ts: (j['ts'] is num) ? (j['ts'] as num).toInt() : 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'rid': rubricId,
+        'sel': selections,
+        if (note.isNotEmpty) 'note': note,
+        'score': score,
+        'ts': ts,
       };
 }
 
@@ -722,6 +1135,7 @@ class YearData {
   List<ScheduleBlock> sched;
   List<PlanItem> plan;
   List<PendingNotice> avisos;
+  Map<String, RubricEval> rubricEvals; // aid|sid -> RubricEval
 
   YearData({
     List<Course>? courses,
@@ -740,6 +1154,7 @@ class YearData {
     List<ScheduleBlock>? sched,
     List<PlanItem>? plan,
     List<PendingNotice>? avisos,
+    Map<String, RubricEval>? rubricEvals,
   })  : courses = courses ?? [],
         students = students ?? [],
         categories = categories ?? {},
@@ -755,7 +1170,8 @@ class YearData {
         obs = obs ?? [],
         sched = sched ?? [],
         plan = plan ?? [],
-        avisos = avisos ?? [];
+        avisos = avisos ?? [],
+        rubricEvals = rubricEvals ?? {};
 
   factory YearData.fromJson(Map<String, dynamic> j) {
     final cats = <String, List<GradeCategory>>{};
@@ -843,6 +1259,16 @@ class YearData {
       });
     }
 
+    final rubricEvals = <String, RubricEval>{};
+    if (j['rubricEvals'] is Map) {
+      (j['rubricEvals'] as Map).forEach((k, v) {
+        if (v is Map) {
+          rubricEvals[k.toString()] =
+              RubricEval.fromJson(Map<String, dynamic>.from(v));
+        }
+      });
+    }
+
     return YearData(
       courses: (j['courses'] is List)
           ? (j['courses'] as List)
@@ -900,6 +1326,7 @@ class YearData {
               .map((e) => PendingNotice.fromJson(Map<String, dynamic>.from(e)))
               .toList()
           : [],
+      rubricEvals: rubricEvals,
     );
   }
 
@@ -927,6 +1354,8 @@ class YearData {
         'sched': sched.map((b) => b.toJson()).toList(),
         'plan': plan.map((q) => q.toJson()).toList(),
         'avisos': avisos.map((a) => a.toJson()).toList(),
+        if (rubricEvals.isNotEmpty)
+          'rubricEvals': rubricEvals.map((k, v) => MapEntry(k, v.toJson())),
       };
 }
 
@@ -951,6 +1380,11 @@ class AppSettings {
   String accentKey; // indigo, verde, azul, coral, morado, ambar, cian, grafito
   double textScale; // 0.9 .. 1.2
   int keepSnaps;
+  PerformanceScale scale;
+  bool autoSyncDrive;
+  bool classReminders;
+  int reminderMinutes;
+  bool weeklyBackupReminder;
 
   AppSettings({
     this.docente = '',
@@ -973,7 +1407,13 @@ class AppSettings {
     this.accentKey = 'indigo',
     this.textScale = 1.0,
     this.keepSnaps = 10,
+    PerformanceScale? scale,
+    this.autoSyncDrive = true,
+    this.classReminders = false,
+    this.reminderMinutes = 10,
+    this.weeklyBackupReminder = false,
   })  : pstart = pstart ?? ['01-15', '04-06', '07-06', '09-28'],
+        scale = scale ?? PerformanceScale.preset('col_siee'),
         avisosCfg = avisosCfg ??
             {
               'ret': true,
@@ -1046,6 +1486,15 @@ class AppSettings {
       accentKey: acc,
       textScale: scale,
       keepSnaps: (j['keep'] is num) ? (j['keep'] as num).toInt().clamp(1, 30) : 10,
+      scale: PerformanceScale.fromJson(
+        j['scale'] is Map ? Map<String, dynamic>.from(j['scale'] as Map) : null,
+      ),
+      autoSyncDrive: j['autoSyncDrive'] != false,
+      classReminders: j['classReminders'] == true,
+      reminderMinutes: (j['reminderMinutes'] is num)
+          ? (j['reminderMinutes'] as num).toInt().clamp(5, 60)
+          : 10,
+      weeklyBackupReminder: j['weeklyBackupReminder'] == true,
     );
   }
 
@@ -1067,6 +1516,11 @@ class AppSettings {
         'pdfObs': pdfObs,
         'avisos': avisosCfg,
         'keep': keepSnaps,
+        'scale': scale.toJson(),
+        'autoSyncDrive': autoSyncDrive,
+        'classReminders': classReminders,
+        'reminderMinutes': reminderMinutes,
+        'weeklyBackupReminder': weeklyBackupReminder,
         'themeId': themeId,
         'accentKey': accentKey,
         'textScale': textScale,
@@ -1163,6 +1617,7 @@ class AppState {
   Map<String, YearData> years;
   List<LabConfig> labs;
   Map<String, String> templates;
+  List<Rubric> rubrics;
   AppSettings settings;
 
   AppState({
@@ -1171,9 +1626,11 @@ class AppState {
     required this.years,
     List<LabConfig>? labs,
     Map<String, String>? templates,
+    List<Rubric>? rubrics,
     required this.settings,
   })  : labs = labs ?? defaultLabs(),
-        templates = templates ?? {};
+        templates = templates ?? {},
+        rubrics = rubrics ?? [];
 
   static List<LabConfig> defaultLabs() => [
         LabConfig(id: 'labA', name: 'Laboratorio A', mesas: 10, puestos: 6),
@@ -1231,12 +1688,19 @@ class AppState {
         if (v != null) templates[k.toString()] = v.toString();
       });
     }
+    final rubrics = (root['rubrics'] is List)
+        ? (root['rubrics'] as List)
+            .whereType<Map>()
+            .map((e) => Rubric.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : <Rubric>[];
     return AppState(
       v: 2,
       year: activeYear,
       years: years,
       labs: labs,
       templates: templates,
+      rubrics: rubrics,
       settings: settings,
     );
   }
@@ -1247,6 +1711,8 @@ class AppState {
         'years': years.map((k, v) => MapEntry(k, v.toJson())),
         'labs': labs.map((l) => l.toJson()).toList(),
         'templates': templates,
+        if (rubrics.isNotEmpty)
+          'rubrics': rubrics.map((r) => r.toJson()).toList(),
         'settings': settings.toJson(),
       };
 }

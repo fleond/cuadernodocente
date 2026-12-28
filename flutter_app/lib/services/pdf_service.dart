@@ -126,6 +126,7 @@ class PdfService {
     final overallDef = validDefs.isEmpty
         ? null
         : validDefs.reduce((a, b) => a + b) / validDefs.length;
+    final overallLevel = GradeCalculator.levelForGrade(overallDef, set.scale);
 
     final attSum = GradeCalculator.studentAttendancePeriod(
       y,
@@ -216,7 +217,9 @@ class PdfService {
               if (includeGrades)
                 _kpiBox(
                   allPeriods ? 'Prom. definitivo' : 'Definitiva',
-                  GradeCalculator.formatNote(overallDef),
+                  overallLevel != null
+                      ? '${GradeCalculator.formatNote(overallDef)} · ${overallLevel.shortLabel}'
+                      : GradeCalculator.formatNote(overallDef),
                   overallDef != null && overallDef < set.pass ? _red : _brand,
                 ),
               if (includeAttendance) ...[
@@ -309,8 +312,35 @@ class PdfService {
                           : (eff.kind == 'min'
                               ? '${GradeCalculator.formatNote(eff.value)} (no presente)'
                               : GradeCalculator.formatNote(eff.value)));
+                  final rEval = y.rubricEvals['${a.id}|${student.id}'];
+                  String rDetail = '';
+                  if (rEval != null) {
+                    final rMatches =
+                        state.rubrics.where((r) => r.id == rEval.rubricId);
+                    if (rMatches.isNotEmpty) {
+                      final rub = rMatches.first;
+                      final parts = <String>[];
+                      for (final c in rub.criteria) {
+                        final sel = rEval.selections[c.id];
+                        final lm = sel == null
+                            ? const <RubricLevel>[]
+                            : c.levels.where((l) => l.id == sel);
+                        if (lm.isNotEmpty) {
+                          parts.add('${c.name}: ${lm.first.label}');
+                        }
+                      }
+                      rDetail = parts.join(' · ');
+                      if (rEval.note.isNotEmpty) {
+                        rDetail = rDetail.isEmpty
+                            ? rEval.note
+                            : '$rDetail — ${rEval.note}';
+                      }
+                    }
+                  }
                   rows.add(pw.TableRow(children: [
-                    _td('   ${a.name}'),
+                    _td(rDetail.isEmpty
+                        ? '   ${a.name}'
+                        : '   ${a.name}\n      [$rDetail]'),
                     _td(a.date),
                     _td(
                       val,

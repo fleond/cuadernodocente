@@ -25,16 +25,31 @@ class CuadernoFlutterApp extends StatefulWidget {
   State<CuadernoFlutterApp> createState() => _CuadernoFlutterAppState();
 }
 
-class _CuadernoFlutterAppState extends State<CuadernoFlutterApp> {
+class _CuadernoFlutterAppState extends State<CuadernoFlutterApp>
+    with WidgetsBindingObserver {
   late final AppController _ctrl;
   int _tab = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ctrl = widget.controller ?? AppController();
     if (widget.controller == null) {
       _ctrl.init();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _ctrl.onAppResumed();
     }
   }
 

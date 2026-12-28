@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
@@ -10,6 +11,7 @@ import '../data/demo_data.dart';
 import '../models/models.dart';
 import '../services/drive_sync_service.dart';
 import '../services/grade_calculator.dart';
+import '../services/reminder_service.dart';
 
 class AppController extends ChangeNotifier {
   static const _profilesKey = 'cuaderno_flutter_profiles_v1';
@@ -31,6 +33,7 @@ class AppController extends ChangeNotifier {
   SyncMeta syncMeta = SyncMeta();
   bool syncBusy = false;
   String syncError = '';
+  Timer? _autoSyncTimer;
 
   String? selectedCourseId;
   String? selectedLabId;
@@ -42,6 +45,12 @@ class AppController extends ChangeNotifier {
 
   AppController() {
     _syncSelection();
+  }
+
+  @override
+  void dispose() {
+    _autoSyncTimer?.cancel();
+    super.dispose();
   }
 
   String get _suf => activeProfileId == 'main' ? '' : '__$activeProfileId';
@@ -171,6 +180,34 @@ class AppController extends ChangeNotifier {
     selectedCatId = null;
     selectedActId = null;
     _syncSelection();
+    if (syncAuth.isConnected && state.settings.autoSyncDrive) {
+      _scheduleAutoSync(const Duration(seconds: 3));
+    }
+    if (state.settings.classReminders || state.settings.weeklyBackupReminder) {
+      ReminderService.syncAll(state);
+    }
+  }
+
+  void _scheduleAutoSync(Duration delay) {
+    _autoSyncTimer?.cancel();
+    if (!syncAuth.isConnected || !state.settings.autoSyncDrive) return;
+    _autoSyncTimer = Timer(delay, () {
+      if (!syncAuth.isConnected || !state.settings.autoSyncDrive || syncBusy) {
+        return;
+      }
+      syncNow(silent: true);
+    });
+  }
+
+  void onAppResumed() {
+    if (!syncAuth.isConnected || !state.settings.autoSyncDrive || syncBusy) {
+      return;
+    }
+    final elapsed =
+        DateTime.now().millisecondsSinceEpoch - syncMeta.lastSync;
+    if (elapsed > 60000 || syncMeta.dirty) {
+      syncNow(silent: true);
+    }
   }
 
   Future<void> _saveProfiles() async {
@@ -187,8 +224,13 @@ class AppController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _persist() async {
-    if (syncAuth.isConnected) syncMeta.dirty = true;
+  Future<void> _persist({bool markDirty = true}) async {
+    if (markDirty && syncAuth.isConnected) {
+      syncMeta.dirty = true;
+      if (loaded && state.settings.autoSyncDrive) {
+        _scheduleAutoSync(const Duration(seconds: 25));
+      }
+    }
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -321,8 +363,12 @@ class AppController extends ChangeNotifier {
     if (docente != null) s.docente = docente.trim();
     if (asignatura != null) s.asignatura = asignatura.trim();
     if (institucion != null) s.institucion = institucion.trim();
-    if (pass != null) s.pass = pass.clamp(1.0, 5.0);
-    if (absMin != null) s.absMin = absMin.clamp(1.0, 5.0);
+    if (pass != null) {
+      s.pass = pass.clamp(s.scale.minGrade, s.scale.maxGrade);
+    }
+    if (absMin != null) {
+      s.absMin = absMin.clamp(s.scale.minGrade, s.scale.maxGrade);
+    }
     if (umbral != null) s.umbral = umbral.clamp(1, 50);
     if (pais != null) s.pais = pais.trim();
     if (nper != null) {
@@ -333,6 +379,129 @@ class AppController extends ChangeNotifier {
     if (nap != null) s.nap = nap == 1 ? 1 : 2;
     if (fmtn != null) s.fmtn = fmtn == 'an' ? 'an' : 'na';
     if (keepSnaps != null) s.keepSnaps = keepSnaps.clamp(1, 30);
+    _persist();
+  }
+
+  // ---------- Escala de valoración (SIEE / desempeños) ----------
+  double? parseGrade(String raw) => GradeCalculator.parseNote(
+        raw,
+        min: state.settings.scale.minGrade,
+        max: state.settings.scale.maxGrade,
+      );
+
+  void setScaleEnabled(bool enabled) {
+    state.settings.scale = state.settings.scale.copyWith(enabled: enabled);
+    _persist();
+  }
+
+  void setScalePreset(String presetId) {
+    final next = PerformanceScale.preset(presetId);
+    state.settings.scale = next;
+    if (presetId == 'latam_10') {
+      state.settings.pass = 6.0;
+      state.settings.absMin = 1.0;
+    } else if (presetId == 'pct_100') {
+      state.settings.pass = 60.0;
+      state.settings.absMin = 10.0;
+    } else {
+      state.settings.pass = 3.0;
+      state.settings.absMin = 1.0;
+    }
+    _persist();
+  }
+
+  void updateScale(PerformanceScale scale) {
+    state.settings.scale = scale;
+    _persist();
+  }
+
+  // ---------- Recordatorios locales ----------
+  Future<int> updateReminders({
+    bool? classReminders,
+    int? reminderMinutes,
+    bool? weeklyBackupReminder,
+  }) async {
+    final s = state.settings;
+    final turningOn = (classReminders == true && !s.classReminders) ||
+        (weeklyBackupReminder == true && !s.weeklyBackupReminder);
+    if (turningOn) {
+      await ReminderService.requestPermission();
+    }
+    if (classReminders != null) s.classReminders = classReminders;
+    if (reminderMinutes != null) {
+      s.reminderMinutes = reminderMinutes.clamp(5, 60);
+    }
+    if (weeklyBackupReminder != null) {
+      s.weeklyBackupReminder = weeklyBackupReminder;
+    }
+    _persist();
+    return ReminderService.syncAll(state);
+  }
+
+  Future<void> sendTestReminder() => ReminderService.sendTestNotification();
+
+  // ---------- Rúbricas y listas de cotejo ----------
+  Rubric? rubricById(String id) {
+    if (id.isEmpty) return null;
+    for (final r in state.rubrics) {
+      if (r.id == id) return r;
+    }
+    return null;
+  }
+
+  void addRubric(Rubric rubric) {
+    state.rubrics.insert(0, rubric);
+    _persist();
+  }
+
+  void updateRubric(Rubric rubric) {
+    final idx = state.rubrics.indexWhere((r) => r.id == rubric.id);
+    if (idx < 0) {
+      state.rubrics.insert(0, rubric);
+    } else {
+      state.rubrics[idx] = rubric;
+    }
+    _persist();
+  }
+
+  void deleteRubric(String id) {
+    state.rubrics.removeWhere((r) => r.id == id);
+    for (var i = 0; i < yearData.activities.length; i++) {
+      if (yearData.activities[i].rubricId == id) {
+        yearData.activities[i] = yearData.activities[i].copyWith(rubricId: '');
+      }
+    }
+    _persist();
+  }
+
+  void linkActivityRubric(String actId, String rubricId) {
+    final idx = yearData.activities.indexWhere((a) => a.id == actId);
+    if (idx < 0) return;
+    yearData.activities[idx] =
+        yearData.activities[idx].copyWith(rubricId: rubricId);
+    _persist();
+  }
+
+  RubricEval? rubricEvalFor(String actId, String studentId) =>
+      yearData.rubricEvals['$actId|$studentId'];
+
+  void saveRubricEval(String actId, String studentId, RubricEval eval) {
+    yearData.rubricEvals['$actId|$studentId'] = eval;
+    setGrade(actId, studentId, eval.score);
+  }
+
+  void deleteRubricEval(String actId, String studentId) {
+    yearData.rubricEvals.remove('$actId|$studentId');
+    _persist();
+  }
+
+  void setAutoSyncDrive(bool enabled) {
+    state.settings.autoSyncDrive = enabled;
+    if (!enabled) {
+      _autoSyncTimer?.cancel();
+    } else if (syncAuth.isConnected && syncMeta.dirty) {
+      _scheduleAutoSync(const Duration(seconds: 3));
+    }
     _persist();
   }
 
@@ -663,10 +832,14 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<SyncRunResult?> syncNow({bool force = false}) async {
+  Future<SyncRunResult?> syncNow({
+    bool force = false,
+    bool silent = false,
+  }) async {
     if (!syncAuth.isConnected || syncBusy) return null;
+    _autoSyncTimer?.cancel();
     syncBusy = true;
-    syncError = '';
+    if (!silent) syncError = '';
     notifyListeners();
     try {
       if (!syncMeta.initialized) {
@@ -682,15 +855,17 @@ class AppController extends ChangeNotifier {
       period = state.settings.period.clamp(1, state.settings.nper);
       _syncSelection();
       syncBusy = false;
-      await _persist();
+      syncError = '';
+      await _persist(markDirty: false);
       await _persistSync();
       return res;
     } catch (e) {
-      syncError = e.toString().replaceFirst('Exception: ', '');
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      if (!silent) syncError = msg;
       syncMeta.log.insert(0, {
         'at': DateTime.now().millisecondsSinceEpoch,
         'kind': 'err',
-        'msg': syncError,
+        'msg': silent ? 'Auto-sync: $msg' : msg,
       });
       syncBusy = false;
       await _persistSync();
@@ -699,6 +874,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> disconnectGoogleDrive() async {
+    _autoSyncTimer?.cancel();
     syncAuth = SyncAuth(
       clientId: syncAuth.clientId,
       clientSecret: syncAuth.clientSecret,

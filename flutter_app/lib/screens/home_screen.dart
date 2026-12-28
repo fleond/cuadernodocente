@@ -8,6 +8,7 @@ import 'planner_screen.dart';
 import 'recoveries_screen.dart';
 import 'reports_screen.dart';
 import 'roulette_screen.dart';
+import 'rubrics_screen.dart';
 import 'schedule_screen.dart';
 import 'students_screen.dart';
 import 'users_screen.dart';
@@ -493,6 +494,62 @@ class HomeScreen extends StatelessWidget {
                 color: cs.primary,
               ),
             ],
+          ),
+        ],
+
+        if (ctrl.state.settings.scale.enabled) ...[
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Desempeños (Escala SIEE)',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: GradeCalculator.scaleDistribution(
+                      ctrl.yearData,
+                      course.id,
+                      ctrl.period,
+                      ctrl.state.settings,
+                    ).map((entry) {
+                      final col = isInk
+                          ? cs.primary
+                          : parseHexColor(entry.level.colorHex, cs.primary);
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isInk
+                              ? Colors.transparent
+                              : col.withValues(alpha: 0.12),
+                          border: Border.all(
+                            color: isInk ? cs.primary : col.withValues(alpha: 0.35),
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${entry.level.label}: ${entry.count}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: col,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
 

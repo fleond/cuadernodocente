@@ -10,7 +10,7 @@ class AboutScreen extends StatelessWidget {
 
   const AboutScreen({super.key, required this.ctrl});
 
-  static const appVersion = '2.0.2';
+  static const appVersion = '2.1.0';
   static const repoUrl = 'https://github.com/fleond/cuadernodocente';
   static const privacyUrl =
       'https://github.com/fleond/cuadernodocente/blob/main/PRIVACIDAD.md';

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../models/models.dart';
 import '../services/grade_calculator.dart';
+import '../services/reminder_service.dart';
 import '../state/app_controller.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -54,8 +56,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       docente: _docCtrl.text,
       asignatura: _asigCtrl.text,
       institucion: _instCtrl.text,
-      pass: GradeCalculator.parseNote(_passCtrl.text),
-      absMin: GradeCalculator.parseNote(_absMinCtrl.text),
+      pass: widget.ctrl.parseGrade(_passCtrl.text),
+      absMin: widget.ctrl.parseGrade(_absMinCtrl.text),
       umbral: int.tryParse(_umbralCtrl.text.trim()),
       pais: _paisCtrl.text,
       keepSnaps: int.tryParse(_keepCtrl.text.trim()),
@@ -63,6 +65,99 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Ajustes guardados')),
     );
+  }
+
+  Future<void> _editScaleLevelsDialog(BuildContext context) async {
+    final s = widget.ctrl.state.settings.scale;
+    final levels = List<ScaleLevel>.from(s.levels);
+    final lblCtrls =
+        levels.map((l) => TextEditingController(text: l.label)).toList();
+    final minCtrls = levels
+        .map((l) =>
+            TextEditingController(text: GradeCalculator.formatNote(l.minScore)))
+        .toList();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Personalizar niveles SIEE'),
+        content: SizedBox(
+          width: 380,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(levels.length, (i) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: lblCtrls[i],
+                          decoration: InputDecoration(
+                            labelText: 'Nivel ${i + 1}',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: minCtrls[i],
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Desde',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final next = <ScaleLevel>[];
+              for (var i = 0; i < levels.length; i++) {
+                final raw = minCtrls[i].text.trim().replaceAll(',', '.');
+                final parsed = double.tryParse(raw) ?? levels[i].minScore;
+                final lbl = lblCtrls[i].text.trim().isEmpty
+                    ? levels[i].label
+                    : lblCtrls[i].text.trim();
+                next.add(levels[i].copyWith(
+                  label: lbl,
+                  shortLabel: lbl.length > 5 ? '${lbl.substring(0, 4)}.' : lbl,
+                  minScore: parsed,
+                ));
+              }
+              widget.ctrl.updateScale(s.copyWith(
+                presetId: 'custom',
+                levels: next,
+              ));
+              Navigator.pop(ctx);
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    for (final c in lblCtrls) {
+      c.dispose();
+    }
+    for (final c in minCtrls) {
+      c.dispose();
+    }
   }
 
   @override
@@ -238,6 +333,156 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: const Text('Guardar ajustes'),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Escala de valoración (SIEE / desempeños)',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Mostrar niveles de desempeño'),
+                        subtitle: const Text(
+                          'Se muestran en Inicio, Notas, Planilla e Informe PDF',
+                        ),
+                        value: s.scale.enabled,
+                        onChanged: ctrl.setScaleEnabled,
+                      ),
+                      if (s.scale.enabled) ...[
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            ('col_siee', 'Colombia SIEE (1–5)'),
+                            ('latam_10', 'Escala 0–10'),
+                            ('pct_100', 'Escala 0–100'),
+                            ('letras', 'Letras (A–F)'),
+                          ].map((p) {
+                            return ChoiceChip(
+                              label: Text(p.$2),
+                              selected: s.scale.presetId == p.$1,
+                              onSelected: (_) {
+                                ctrl.setScalePreset(p.$1);
+                                _passCtrl.text = GradeCalculator.formatNote(
+                                  ctrl.state.settings.pass,
+                                );
+                                _absMinCtrl.text = GradeCalculator.formatNote(
+                                  ctrl.state.settings.absMin,
+                                );
+                              },
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          s.scale.levels
+                              .map((l) =>
+                                  '${l.label} ≥ ${GradeCalculator.formatNote(l.minScore)}')
+                              .join(' · '),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: () => _editScaleLevelsDialog(context),
+                          icon: const Icon(Icons.tune, size: 18),
+                          label: const Text('Personalizar niveles y rangos'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Recordatorios locales',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Avisar antes de cada clase'),
+                        subtitle: Text(
+                          ReminderService.supportsNativeReminders
+                              ? 'Notificación en Android según tu Horario docente'
+                              : 'Disponible como notificación nativa en Android',
+                        ),
+                        value: s.classReminders,
+                        onChanged: (v) async {
+                          final n =
+                              await ctrl.updateReminders(classReminders: v);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(v
+                                    ? 'Recordatorios activos ($n programados)'
+                                    : 'Recordatorios de clase desactivados'),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      if (s.classReminders) ...[
+                        Wrap(
+                          spacing: 8,
+                          children: [5, 10, 15, 30].map((m) {
+                            return ChoiceChip(
+                              label: Text('$m min antes'),
+                              selected: s.reminderMinutes == m,
+                              onSelected: (_) =>
+                                  ctrl.updateReminders(reminderMinutes: m),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Recordatorio semanal de copia'),
+                        subtitle: const Text(
+                          'Cada viernes a las 17:00 para respaldar tus datos',
+                        ),
+                        value: s.weeklyBackupReminder,
+                        onChanged: (v) =>
+                            ctrl.updateReminders(weeklyBackupReminder: v),
+                      ),
+                      if (ReminderService.supportsNativeReminders)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            await ctrl.sendTestReminder();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Notificación de prueba enviada'),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.notifications_active_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Probar notificación ahora'),
+                        ),
                     ],
                   ),
                 ),

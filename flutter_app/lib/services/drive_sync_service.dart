@@ -168,6 +168,7 @@ class DriveSyncService {
     'nap',
     'fmtn',
     'pdfObs',
+    'scale',
   ];
 
   static String cleanSyncTag(String raw) {
@@ -333,10 +334,14 @@ class DriveSyncService {
       });
       d.layouts.forEach((k, v) => put('${p}y:$k', v));
       d.groups.forEach((k, v) => put('${p}u:$k', v.toJson()));
+      d.rubricEvals.forEach((k, v) => put('${p}e:$k', v.toJson()));
     });
 
     for (final l in state.labs) {
       put('l:${l.id}', l.toJson());
+    }
+    for (final r in state.rubrics) {
+      put('q:${r.id}', r.toJson());
     }
     state.templates.forEach((k, v) => put('p:$k', v));
 
@@ -397,6 +402,10 @@ class DriveSyncService {
 
     if (t == 'l') {
       upsert(state.labs, (e) => e.id, LabConfig.fromJson);
+      return;
+    }
+    if (t == 'q') {
+      upsert(state.rubrics, (e) => e.id, Rubric.fromJson);
       return;
     }
     if (t == 'p') {
@@ -508,6 +517,14 @@ class DriveSyncService {
           d.groups.remove(r);
         } else if (val is Map) {
           d.groups[r] = CourseGroups.fromJson(Map<String, dynamic>.from(val));
+        }
+        break;
+      case 'e':
+        if (del) {
+          d.rubricEvals.remove(r);
+        } else if (val is Map) {
+          d.rubricEvals[r] =
+              RubricEval.fromJson(Map<String, dynamic>.from(val));
         }
         break;
     }

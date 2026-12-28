@@ -10,6 +10,7 @@ import 'planner_screen.dart';
 import 'recoveries_screen.dart';
 import 'reports_screen.dart';
 import 'roulette_screen.dart';
+import 'rubrics_screen.dart';
 import 'schedule_screen.dart';
 import 'settings_screen.dart';
 import 'students_screen.dart';
@@ -106,6 +107,14 @@ class MoreScreen extends StatelessWidget {
                 'Categorías y porcentajes',
                 'Editar pesos y copiar entre cursos',
                 () => CategoriesScreen(ctrl: ctrl),
+              ),
+              const Divider(height: 1),
+              _item(
+                context,
+                Icons.checklist_rtl,
+                'Rúbricas y listas de cotejo',
+                '${ctrl.state.rubrics.length} rúbrica(s) · evaluación por criterios y niveles',
+                () => RubricsScreen(ctrl: ctrl),
               ),
             ],
           ),

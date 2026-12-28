@@ -1,0 +1,3 @@
+- Reusable grading rubrics and checklists: evaluate criteria right from Grades, auto-compute scores, copy feedback, and embed criterion breakdown in PDF reports.
+- Configurable performance scale (SIEE Superior/Alto/Básico/Bajo, 0-10, 0-100, or A-F letters) shown on Home, Grades, Summary sheet, and Student PDF.
+- Smart automatic Google Drive sync (on startup, after edits, and on resume) plus local Android reminders before classes and for weekly backups.

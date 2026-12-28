@@ -1,0 +1,3 @@
+- Rúbricas de evaluación y listas de cotejo reutilizables: evalúa por criterios desde Notas, calcula la nota automáticamente, copia retroalimentación e inclúyela en el PDF.
+- Escala de valoración institucional (SIEE / desempeños Superior, Alto, Básico, Bajo, 0-10, 0-100 o letras A-F) editable y visible en Inicio, Notas, Planilla e Informes PDF.
+- Sincronización automática inteligente con Google Drive y recordatorios locales en Android antes de cada clase y copia semanal.
