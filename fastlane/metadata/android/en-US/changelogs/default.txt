@@ -1,3 +1,4 @@
-- Reusable grading rubrics and checklists: evaluate criteria right from Grades, auto-compute scores, copy feedback, and embed criterion breakdown in PDF reports.
-- Configurable performance scale (SIEE Superior/Alto/Básico/Bajo, 0-10, 0-100, or A-F letters) shown on Home, Grades, Summary sheet, and Student PDF.
-- Smart automatic Google Drive sync (on startup, after edits, and on resume) plus local Android reminders before classes and for weekly backups.
+- New interactive Gradebook spreadsheet as the default Grades view: shows every activity grouped under its category with a frozen student column and automatic landscape/portrait layout.
+- Live 1-tap attendance status (P/A, long-press for R/E) right inside the gradebook.
+- Tapping any cell opens the grading sheet with Save, Next student, or Cancel, plus Normal / Correction / Make-up (Nivelación) mode.
+- New «Nueva nota» button and long-press on activity headers for «Same grade for all».

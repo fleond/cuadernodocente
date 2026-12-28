@@ -1,3 +1,4 @@
-- Rúbricas de evaluación y listas de cotejo reutilizables: evalúa por criterios desde Notas, calcula la nota automáticamente, copia retroalimentación e inclúyela en el PDF.
-- Escala de valoración institucional (SIEE / desempeños Superior, Alto, Básico, Bajo, 0-10, 0-100 o letras A-F) editable y visible en Inicio, Notas, Planilla e Informes PDF.
-- Sincronización automática inteligente con Google Drive y recordatorios locales en Android antes de cada clase y copia semanal.
+- Planilla interactiva como vista principal de Notas: muestra todas las actividades agrupadas por categoría con autoajuste al girar el dispositivo y columna fija de estudiantes.
+- Asistencia visible y editable en 1 toque (P/A; pulsación larga para R/E) dentro de la planilla.
+- Al tocar una nota: Guardar, Siguiente estudiante o Cancelar, y opción de Nivelación o Corrección.
+- Botón «Nueva nota» y pulsación larga en el título para «Misma nota a todos».

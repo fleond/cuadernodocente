@@ -1159,12 +1159,13 @@ class AppController extends ChangeNotifier {
     return act;
   }
 
-  void updateActivity(String id, String name, String date) {
+  void updateActivity(String id, String name, String date, {String? catId}) {
     final idx = yearData.activities.indexWhere((a) => a.id == id);
     if (idx < 0) return;
     yearData.activities[idx] = yearData.activities[idx].copyWith(
       name: name.trim(),
       date: date,
+      catId: catId,
     );
     _persist();
   }
@@ -1175,9 +1176,63 @@ class AppController extends ChangeNotifier {
     yearData.missing.removeWhere((k, _) => k.startsWith('$id|'));
     yearData.absent.removeWhere((k, _) => k.startsWith('$id|'));
     yearData.exempt.removeWhere((k, _) => k.startsWith('$id|'));
+    yearData.rubricEvals.removeWhere((k, _) => k.startsWith('$id|'));
+    yearData.gradeMods.removeWhere((k, _) => k.startsWith('$id|'));
     selectedActId = null;
     _syncSelection();
     _persist();
+  }
+
+  GradeMod? gradeModFor(String activityId, String studentId) =>
+      yearData.gradeMods['$activityId|$studentId'];
+
+  double? setGradeWithMode({
+    required String activityId,
+    required String studentId,
+    required double? note,
+    String mode = 'normal', // 'normal' | 'cor' | 'niv'
+    String rule = 'replace', // 'replace' | 'avg' | 'cap'
+    String obs = '',
+  }) {
+    final key = '$activityId|$studentId';
+    if (note == null) {
+      yearData.gradeMods.remove(key);
+      setGrade(activityId, studentId, null);
+      return null;
+    }
+
+    if (mode == 'normal') {
+      yearData.gradeMods.remove(key);
+      setGrade(activityId, studentId, note);
+      return note;
+    }
+
+    final existingMod = yearData.gradeMods[key];
+    final prev = existingMod?.prev ?? yearData.grades[key];
+    final minG = state.settings.scale.minGrade;
+    final maxG = state.settings.scale.maxGrade;
+    double finalScore = note;
+
+    if (mode == 'niv') {
+      if (rule == 'avg' && prev != null) {
+        finalScore = (((prev + note) / 2.0) * 10).round() / 10.0;
+      } else if (rule == 'cap') {
+        final capped = note.clamp(minG, state.settings.pass);
+        finalScore = (prev != null && prev > capped) ? prev : capped;
+      }
+      finalScore = finalScore.clamp(minG, maxG);
+    }
+
+    yearData.gradeMods[key] = GradeMod(
+      kind: mode == 'niv' ? 'niv' : 'cor',
+      prev: prev,
+      raw: note,
+      rule: mode == 'niv' ? rule : 'replace',
+      date: GradeCalculator.todayIso(),
+      note: obs.trim(),
+    );
+    setGrade(activityId, studentId, finalScore);
+    return finalScore;
   }
 
   void setGrade(String activityId, String studentId, double? note) {

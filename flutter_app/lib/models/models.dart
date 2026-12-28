@@ -629,6 +629,42 @@ class RubricEval {
       };
 }
 
+class GradeMod {
+  final String kind; // 'niv' (nivelación) | 'cor' (corrección)
+  final double? prev;
+  final double raw;
+  final String rule; // 'replace' | 'avg' | 'cap'
+  final String date;
+  final String note;
+
+  const GradeMod({
+    required this.kind,
+    this.prev,
+    required this.raw,
+    this.rule = 'replace',
+    this.date = '',
+    this.note = '',
+  });
+
+  factory GradeMod.fromJson(Map<String, dynamic> j) => GradeMod(
+        kind: (j['k'] == 'niv') ? 'niv' : 'cor',
+        prev: (j['p'] is num) ? (j['p'] as num).toDouble() : null,
+        raw: (j['r'] is num) ? (j['r'] as num).toDouble() : 0.0,
+        rule: (j['ru'] ?? 'replace').toString(),
+        date: (j['d'] ?? '').toString(),
+        note: (j['n'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'k': kind,
+        if (prev != null) 'p': prev,
+        'r': raw,
+        if (kind == 'niv') 'ru': rule,
+        if (date.isNotEmpty) 'd': date,
+        if (note.isNotEmpty) 'n': note,
+      };
+}
+
 class Exemption {
   final String reason; // med, just, tarde, otro
   final String note;
@@ -1136,6 +1172,7 @@ class YearData {
   List<PlanItem> plan;
   List<PendingNotice> avisos;
   Map<String, RubricEval> rubricEvals; // aid|sid -> RubricEval
+  Map<String, GradeMod> gradeMods; // aid|sid -> GradeMod (niv/cor)
 
   YearData({
     List<Course>? courses,
@@ -1155,6 +1192,7 @@ class YearData {
     List<PlanItem>? plan,
     List<PendingNotice>? avisos,
     Map<String, RubricEval>? rubricEvals,
+    Map<String, GradeMod>? gradeMods,
   })  : courses = courses ?? [],
         students = students ?? [],
         categories = categories ?? {},
@@ -1171,7 +1209,8 @@ class YearData {
         sched = sched ?? [],
         plan = plan ?? [],
         avisos = avisos ?? [],
-        rubricEvals = rubricEvals ?? {};
+        rubricEvals = rubricEvals ?? {},
+        gradeMods = gradeMods ?? {};
 
   factory YearData.fromJson(Map<String, dynamic> j) {
     final cats = <String, List<GradeCategory>>{};
@@ -1269,6 +1308,16 @@ class YearData {
       });
     }
 
+    final gradeMods = <String, GradeMod>{};
+    if (j['gradeMods'] is Map) {
+      (j['gradeMods'] as Map).forEach((k, v) {
+        if (v is Map) {
+          gradeMods[k.toString()] =
+              GradeMod.fromJson(Map<String, dynamic>.from(v));
+        }
+      });
+    }
+
     return YearData(
       courses: (j['courses'] is List)
           ? (j['courses'] as List)
@@ -1327,6 +1376,7 @@ class YearData {
               .toList()
           : [],
       rubricEvals: rubricEvals,
+      gradeMods: gradeMods,
     );
   }
 
@@ -1356,6 +1406,8 @@ class YearData {
         'avisos': avisos.map((a) => a.toJson()).toList(),
         if (rubricEvals.isNotEmpty)
           'rubricEvals': rubricEvals.map((k, v) => MapEntry(k, v.toJson())),
+        if (gradeMods.isNotEmpty)
+          'gradeMods': gradeMods.map((k, v) => MapEntry(k, v.toJson())),
       };
 }
 

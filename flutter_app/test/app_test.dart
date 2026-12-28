@@ -523,6 +523,37 @@ void main() {
       now: mondayMorning,
     );
     expect(next, DateTime(2026, 3, 2, 6, 50));
+
+    // Nivelación y corrección por nota (GradeMod) + sincronización Drive
+    ctrl.setGrade(act.id, stu.id, 2.2);
+    final nivScore = ctrl.setGradeWithMode(
+      activityId: act.id,
+      studentId: stu.id,
+      note: 4.5,
+      mode: 'niv',
+      rule: 'cap',
+      obs: 'Sustentación',
+    );
+    expect(nivScore, 3.0);
+    expect(ctrl.gradeModFor(act.id, stu.id)?.kind, 'niv');
+    expect(ctrl.gradeModFor(act.id, stu.id)?.prev, 2.2);
+
+    final corScore = ctrl.setGradeWithMode(
+      activityId: act.id,
+      studentId: stu.id,
+      note: 4.1,
+      mode: 'cor',
+      obs: 'Revisión de punto 3',
+    );
+    expect(corScore, 4.1);
+    expect(ctrl.gradeModFor(act.id, stu.id)?.kind, 'cor');
+
+    final smC = SyncMeta();
+    final mergedC = DriveSyncService.computeMerge(ctrl.state, smC, null, 2002000);
+    final sC = AppState.empty();
+    DriveSyncService.computeMerge(sC, SyncMeta(), mergedC.payload, 2003000);
+    expect(sC.currentYear.gradeMods['${act.id}|${stu.id}']?.kind, 'cor');
+    expect(sC.currentYear.gradeMods['${act.id}|${stu.id}']?.prev, 2.2);
   });
 
   testWidgets('Renderiza estilos Moderno y Cuaderno Tinta y navega pestañas',
@@ -544,7 +575,10 @@ void main() {
 
     await tester.tap(find.text('Notas').last);
     await tester.pumpAndSettle();
-    expect(find.text('Captura rápida'), findsOneWidget);
+    // La Planilla interactiva es ahora la pantalla principal de Notas
+    expect(find.text('Nueva nota'), findsOneWidget);
+    expect(find.text('Estudiante'), findsOneWidget);
+    expect(find.textContaining('Tareas ('), findsOneWidget);
 
     await tester.tap(find.text('Plano').last);
     await tester.pumpAndSettle();
@@ -570,6 +604,6 @@ void main() {
     );
     await tester.tap(find.text('Acerca de y diagnóstico'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Versión 2.1.0'), findsOneWidget);
+    expect(find.textContaining('Versión 2.2.0'), findsOneWidget);
   });
 }
