@@ -174,6 +174,48 @@ class _SyncScreenState extends State<SyncScreen> {
                 const SizedBox(height: 10),
                 Card(
                   child: ListTile(
+                    leading: const Icon(Icons.perm_media_outlined),
+                    title: const Text(
+                      'Fotos y adjuntos en Google Drive (opcional)',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'Sube tus fotos/adjuntos locales a la carpeta Adjuntos en Drive y descarga los de otros equipos',
+                    ),
+                    trailing: FilledButton.tonal(
+                      onPressed: ctrl.syncBusy
+                          ? null
+                          : () async {
+                              try {
+                                final r = await ctrl.syncMediaWithDrive();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Archivos multimedia: ${r.uploaded} subido(s), ${r.downloaded} descargado(s)',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        e.toString().replaceFirst('Exception: ', ''),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                      child: const Text('Sincronizar'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: ListTile(
                     leading: const Icon(Icons.qr_code_2),
                     title: const Text(
                       'Copiar código de configuración',

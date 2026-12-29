@@ -1,0 +1,5 @@
+- Conteo rápido en Planilla (✓ 2/4): 1 toque suma +1 con nota proporcional; pulsación larga abre edición.
+- Criterios, competencias y DBA: pastillas en Planilla, promedio por criterio en Ficha y PDF.
+- Diario de clase con importación desde Planeación y PDF, más calendario de Festivos/Recesos (Colombia).
+- Ficha del estudiante con foto local, adjuntos (subida opcional a Drive) y gráfico de evolución P1–P4.
+- Exportación nativa a Excel (.xlsx) con 4 hojas estilizadas y colores.

@@ -64,6 +64,59 @@ class Course {
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'subject': subject};
 }
 
+class StudentAttachment {
+  final String id;
+  final String title;
+  final String kind; // excusa | evidencia | acta | otro
+  final String fileName; // archivo local dentro de attachments/<studentId>/
+  final String date;
+  final String driveFileId; // opcional si se sube a Google Drive
+
+  const StudentAttachment({
+    required this.id,
+    required this.title,
+    this.kind = 'evidencia',
+    required this.fileName,
+    this.date = '',
+    this.driveFileId = '',
+  });
+
+  StudentAttachment copyWith({
+    String? title,
+    String? kind,
+    String? fileName,
+    String? date,
+    String? driveFileId,
+  }) =>
+      StudentAttachment(
+        id: id,
+        title: title ?? this.title,
+        kind: kind ?? this.kind,
+        fileName: fileName ?? this.fileName,
+        date: date ?? this.date,
+        driveFileId: driveFileId ?? this.driveFileId,
+      );
+
+  factory StudentAttachment.fromJson(Map<String, dynamic> j) =>
+      StudentAttachment(
+        id: (j['id'] ?? genUid()).toString(),
+        title: (j['title'] ?? 'Adjunto').toString(),
+        kind: (j['kind'] ?? 'evidencia').toString(),
+        fileName: (j['file'] ?? '').toString(),
+        date: (j['date'] ?? '').toString(),
+        driveFileId: (j['driveId'] ?? '').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'kind': kind,
+        'file': fileName,
+        if (date.isNotEmpty) 'date': date,
+        if (driveFileId.isNotEmpty) 'driveId': driveFileId,
+      };
+}
+
 class Student {
   final String id;
   final String courseId;
@@ -74,6 +127,9 @@ class Student {
   final bool off;
   final String ing;
   final Guardian guardian;
+  final String photoFile; // nombre de archivo local en avatars/
+  final String photoDriveId; // ID opcional en Google Drive
+  final List<StudentAttachment> attachments;
 
   const Student({
     required this.id,
@@ -85,6 +141,9 @@ class Student {
     this.off = false,
     this.ing = '',
     this.guardian = const Guardian(),
+    this.photoFile = '',
+    this.photoDriveId = '',
+    this.attachments = const [],
   });
 
   String get shortName {
@@ -93,6 +152,12 @@ class Student {
       return '${parts.first} ${parts.last[0]}.';
     }
     return parts.isNotEmpty ? parts.first : name;
+  }
+
+  String get initials {
+    final parts = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final ini = parts.take(2).map((w) => w[0].toUpperCase()).join();
+    return ini.isEmpty ? 'E' : ini;
   }
 
   Student copyWith({
@@ -104,6 +169,9 @@ class Student {
     bool? off,
     String? ing,
     Guardian? guardian,
+    String? photoFile,
+    String? photoDriveId,
+    List<StudentAttachment>? attachments,
   }) =>
       Student(
         id: id,
@@ -115,6 +183,9 @@ class Student {
         off: off ?? this.off,
         ing: ing ?? this.ing,
         guardian: guardian ?? this.guardian,
+        photoFile: photoFile ?? this.photoFile,
+        photoDriveId: photoDriveId ?? this.photoDriveId,
+        attachments: attachments ?? this.attachments,
       );
 
   factory Student.fromJson(Map<String, dynamic> j) => Student(
@@ -129,6 +200,15 @@ class Student {
         guardian: Guardian.fromJson(
           j['g'] is Map ? Map<String, dynamic>.from(j['g'] as Map) : null,
         ),
+        photoFile: (j['pf'] ?? '').toString(),
+        photoDriveId: (j['pd'] ?? '').toString(),
+        attachments: (j['att'] is List)
+            ? (j['att'] as List)
+                .whereType<Map>()
+                .map((e) =>
+                    StudentAttachment.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+            : const [],
       );
 
   Map<String, dynamic> toJson() => {
@@ -141,6 +221,10 @@ class Student {
         if (off) 'off': true,
         if (ing.isNotEmpty) 'ing': ing,
         'g': guardian.toJson(),
+        if (photoFile.isNotEmpty) 'pf': photoFile,
+        if (photoDriveId.isNotEmpty) 'pd': photoDriveId,
+        if (attachments.isNotEmpty)
+          'att': attachments.map((a) => a.toJson()).toList(),
       };
 }
 
@@ -178,6 +262,9 @@ class Activity {
   final String name;
   final String date;
   final String rubricId;
+  final String kind; // num | count
+  final int targetCount; // meta de sellos/entregas cuando kind == 'count'
+  final List<String> criteriaIds; // IDs de EvalCriterion vinculados
 
   const Activity({
     required this.id,
@@ -187,7 +274,12 @@ class Activity {
     required this.name,
     required this.date,
     this.rubricId = '',
+    this.kind = 'num',
+    this.targetCount = 4,
+    this.criteriaIds = const [],
   });
+
+  bool get isCount => kind == 'count';
 
   Activity copyWith({
     String? name,
@@ -195,6 +287,9 @@ class Activity {
     String? catId,
     int? period,
     String? rubricId,
+    String? kind,
+    int? targetCount,
+    List<String>? criteriaIds,
   }) =>
       Activity(
         id: id,
@@ -204,6 +299,9 @@ class Activity {
         name: name ?? this.name,
         date: date ?? this.date,
         rubricId: rubricId ?? this.rubricId,
+        kind: kind ?? this.kind,
+        targetCount: targetCount ?? this.targetCount,
+        criteriaIds: criteriaIds ?? this.criteriaIds,
       );
 
   factory Activity.fromJson(Map<String, dynamic> j) => Activity(
@@ -214,6 +312,13 @@ class Activity {
         name: (j['name'] ?? 'Actividad').toString(),
         date: (j['date'] ?? '').toString(),
         rubricId: (j['rubricId'] ?? '').toString(),
+        kind: (j['kind'] == 'count') ? 'count' : 'num',
+        targetCount: (j['target'] is num)
+            ? (j['target'] as num).toInt().clamp(1, 50)
+            : 4,
+        criteriaIds: (j['crit'] is List)
+            ? (j['crit'] as List).map((e) => e.toString()).toList()
+            : const [],
       );
 
   Map<String, dynamic> toJson() => {
@@ -224,7 +329,183 @@ class Activity {
         'name': name,
         'date': date,
         if (rubricId.isNotEmpty) 'rubricId': rubricId,
+        if (kind == 'count') 'kind': 'count',
+        if (kind == 'count') 'target': targetCount,
+        if (criteriaIds.isNotEmpty) 'crit': criteriaIds,
       };
+}
+
+class EvalCriterion {
+  final String id;
+  final String code; // ej. DBA 4.2, CEsp 4, CTEM
+  final String name;
+  final String group; // criterio | especifica | clave
+  final String colorHex;
+
+  const EvalCriterion({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.group = 'criterio',
+    this.colorHex = '#1F4E8C',
+  });
+
+  EvalCriterion copyWith({
+    String? code,
+    String? name,
+    String? group,
+    String? colorHex,
+  }) =>
+      EvalCriterion(
+        id: id,
+        code: code ?? this.code,
+        name: name ?? this.name,
+        group: group ?? this.group,
+        colorHex: colorHex ?? this.colorHex,
+      );
+
+  static List<EvalCriterion> sampleCriteria() => [
+        EvalCriterion(
+          id: genUid(),
+          code: 'DBA 1',
+          name: 'Comprensión conceptual y argumentación',
+          group: 'criterio',
+          colorHex: '#1F4E8C',
+        ),
+        EvalCriterion(
+          id: genUid(),
+          code: 'DBA 2',
+          name: 'Resolución de problemas y procedimiento',
+          group: 'criterio',
+          colorHex: '#0B6B55',
+        ),
+        EvalCriterion(
+          id: genUid(),
+          code: 'CEsp 1',
+          name: 'Uso de instrumentos y trabajo experimental',
+          group: 'especifica',
+          colorHex: '#7C3AED',
+        ),
+        EvalCriterion(
+          id: genUid(),
+          code: 'CTEM',
+          name: 'Competencia matemática, científica y tecnológica',
+          group: 'clave',
+          colorHex: '#B45309',
+        ),
+      ];
+
+  factory EvalCriterion.fromJson(Map<String, dynamic> j) => EvalCriterion(
+        id: (j['id'] ?? genUid()).toString(),
+        code: (j['code'] ?? 'CR').toString(),
+        name: (j['name'] ?? 'Criterio').toString(),
+        group: (j['grp'] ?? 'criterio').toString(),
+        colorHex: (j['col'] ?? '#1F4E8C').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'code': code,
+        'name': name,
+        'grp': group,
+        'col': colorHex,
+      };
+}
+
+class ClassJournalEntry {
+  final String id;
+  final String courseId;
+  final String date; // YYYY-MM-DD
+  final int period;
+  final String topic; // lo trabajado hoy
+  final String pending; // pendientes próxima clase
+  final String notes; // observaciones del grupo
+  final String status; // hecha | parcial | reprogramada
+  final int ts;
+
+  const ClassJournalEntry({
+    required this.id,
+    required this.courseId,
+    required this.date,
+    required this.period,
+    required this.topic,
+    this.pending = '',
+    this.notes = '',
+    this.status = 'hecha',
+    this.ts = 0,
+  });
+
+  ClassJournalEntry copyWith({
+    String? courseId,
+    String? date,
+    int? period,
+    String? topic,
+    String? pending,
+    String? notes,
+    String? status,
+  }) =>
+      ClassJournalEntry(
+        id: id,
+        courseId: courseId ?? this.courseId,
+        date: date ?? this.date,
+        period: period ?? this.period,
+        topic: topic ?? this.topic,
+        pending: pending ?? this.pending,
+        notes: notes ?? this.notes,
+        status: status ?? this.status,
+        ts: ts,
+      );
+
+  factory ClassJournalEntry.fromJson(Map<String, dynamic> j) =>
+      ClassJournalEntry(
+        id: (j['id'] ?? genUid()).toString(),
+        courseId: (j['cid'] ?? '').toString(),
+        date: (j['date'] ?? '').toString(),
+        period: (j['p'] is num) ? (j['p'] as num).toInt() : 1,
+        topic: (j['topic'] ?? '').toString(),
+        pending: (j['pend'] ?? '').toString(),
+        notes: (j['notes'] ?? '').toString(),
+        status: (j['st'] ?? 'hecha').toString(),
+        ts: (j['ts'] is num) ? (j['ts'] as num).toInt() : 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'cid': courseId,
+        'date': date,
+        'p': period,
+        'topic': topic,
+        if (pending.isNotEmpty) 'pend': pending,
+        if (notes.isNotEmpty) 'notes': notes,
+        'st': status,
+        'ts': ts,
+      };
+}
+
+class HolidayEntry {
+  final String date; // YYYY-MM-DD (clave única)
+  final String name;
+  final String kind; // festivo | receso | institucional
+
+  const HolidayEntry({
+    required this.date,
+    required this.name,
+    this.kind = 'festivo',
+  });
+
+  HolidayEntry copyWith({String? name, String? kind}) => HolidayEntry(
+        date: date,
+        name: name ?? this.name,
+        kind: kind ?? this.kind,
+      );
+
+  factory HolidayEntry.fromJson(Map<String, dynamic> j) => HolidayEntry(
+        date: (j['d'] ?? '').toString(),
+        name: (j['n'] ?? 'Día inhábil').toString(),
+        kind: (j['k'] ?? 'festivo').toString(),
+      );
+
+  Map<String, dynamic> toJson() => {'d': date, 'n': name, 'k': kind};
 }
 
 class ScaleLevel {
@@ -1175,6 +1456,9 @@ class YearData {
   Map<String, GradeMod> gradeMods; // aid|sid -> GradeMod (niv/cor)
   Map<String, String> gradeNotes; // aid|sid -> comentario de la nota
   Map<String, String> periodComments; // cid|period|sid -> comentario general del periodo
+  Map<String, int> activityCounts; // aid|sid -> conteo de entregas/sellos
+  List<ClassJournalEntry> journal; // diario de clase
+  List<HolidayEntry> holidays; // días festivos / inhábiles
 
   YearData({
     List<Course>? courses,
@@ -1197,6 +1481,9 @@ class YearData {
     Map<String, GradeMod>? gradeMods,
     Map<String, String>? gradeNotes,
     Map<String, String>? periodComments,
+    Map<String, int>? activityCounts,
+    List<ClassJournalEntry>? journal,
+    List<HolidayEntry>? holidays,
   })  : courses = courses ?? [],
         students = students ?? [],
         categories = categories ?? {},
@@ -1216,7 +1503,10 @@ class YearData {
         rubricEvals = rubricEvals ?? {},
         gradeMods = gradeMods ?? {},
         gradeNotes = gradeNotes ?? {},
-        periodComments = periodComments ?? {};
+        periodComments = periodComments ?? {},
+        activityCounts = activityCounts ?? {},
+        journal = journal ?? [],
+        holidays = holidays ?? [];
 
   factory YearData.fromJson(Map<String, dynamic> j) {
     final cats = <String, List<GradeCategory>>{};
@@ -1342,6 +1632,13 @@ class YearData {
       });
     }
 
+    final activityCounts = <String, int>{};
+    if (j['activityCounts'] is Map) {
+      (j['activityCounts'] as Map).forEach((k, v) {
+        if (v is num) activityCounts[k.toString()] = v.toInt();
+      });
+    }
+
     return YearData(
       courses: (j['courses'] is List)
           ? (j['courses'] as List)
@@ -1403,6 +1700,20 @@ class YearData {
       gradeMods: gradeMods,
       gradeNotes: gradeNotes,
       periodComments: periodComments,
+      activityCounts: activityCounts,
+      journal: (j['journal'] is List)
+          ? (j['journal'] as List)
+              .whereType<Map>()
+              .map((e) =>
+                  ClassJournalEntry.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : [],
+      holidays: (j['holidays'] is List)
+          ? (j['holidays'] as List)
+              .whereType<Map>()
+              .map((e) => HolidayEntry.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : [],
     );
   }
 
@@ -1436,6 +1747,11 @@ class YearData {
           'gradeMods': gradeMods.map((k, v) => MapEntry(k, v.toJson())),
         if (gradeNotes.isNotEmpty) 'gradeNotes': gradeNotes,
         if (periodComments.isNotEmpty) 'periodComments': periodComments,
+        if (activityCounts.isNotEmpty) 'activityCounts': activityCounts,
+        if (journal.isNotEmpty)
+          'journal': journal.map((e) => e.toJson()).toList(),
+        if (holidays.isNotEmpty)
+          'holidays': holidays.map((h) => h.toJson()).toList(),
       };
 }
 
@@ -1465,6 +1781,8 @@ class AppSettings {
   bool classReminders;
   int reminderMinutes;
   bool weeklyBackupReminder;
+  bool showCriteriaRow;
+  bool showAvatarsInGrid;
 
   AppSettings({
     this.docente = '',
@@ -1492,6 +1810,8 @@ class AppSettings {
     this.classReminders = false,
     this.reminderMinutes = 10,
     this.weeklyBackupReminder = false,
+    this.showCriteriaRow = true,
+    this.showAvatarsInGrid = true,
   })  : pstart = pstart ?? ['01-15', '04-06', '07-06', '09-28'],
         scale = scale ?? PerformanceScale.preset('col_siee'),
         avisosCfg = avisosCfg ??
@@ -1575,6 +1895,8 @@ class AppSettings {
           ? (j['reminderMinutes'] as num).toInt().clamp(5, 60)
           : 10,
       weeklyBackupReminder: j['weeklyBackupReminder'] == true,
+      showCriteriaRow: j['showCriteriaRow'] != false,
+      showAvatarsInGrid: j['showAvatarsInGrid'] != false,
     );
   }
 
@@ -1601,6 +1923,8 @@ class AppSettings {
         'classReminders': classReminders,
         'reminderMinutes': reminderMinutes,
         'weeklyBackupReminder': weeklyBackupReminder,
+        'showCriteriaRow': showCriteriaRow,
+        'showAvatarsInGrid': showAvatarsInGrid,
         'themeId': themeId,
         'accentKey': accentKey,
         'textScale': textScale,
@@ -1698,6 +2022,7 @@ class AppState {
   List<LabConfig> labs;
   Map<String, String> templates;
   List<Rubric> rubrics;
+  List<EvalCriterion> criteria;
   AppSettings settings;
 
   AppState({
@@ -1707,10 +2032,12 @@ class AppState {
     List<LabConfig>? labs,
     Map<String, String>? templates,
     List<Rubric>? rubrics,
+    List<EvalCriterion>? criteria,
     required this.settings,
   })  : labs = labs ?? defaultLabs(),
         templates = templates ?? {},
-        rubrics = rubrics ?? [];
+        rubrics = rubrics ?? [],
+        criteria = criteria ?? [];
 
   static List<LabConfig> defaultLabs() => [
         LabConfig(id: 'labA', name: 'Laboratorio A', mesas: 10, puestos: 6),
@@ -1774,6 +2101,12 @@ class AppState {
             .map((e) => Rubric.fromJson(Map<String, dynamic>.from(e)))
             .toList()
         : <Rubric>[];
+    final criteria = (root['criteria'] is List)
+        ? (root['criteria'] as List)
+            .whereType<Map>()
+            .map((e) => EvalCriterion.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : <EvalCriterion>[];
     return AppState(
       v: 2,
       year: activeYear,
@@ -1781,6 +2114,7 @@ class AppState {
       labs: labs,
       templates: templates,
       rubrics: rubrics,
+      criteria: criteria,
       settings: settings,
     );
   }
@@ -1793,6 +2127,8 @@ class AppState {
         'templates': templates,
         if (rubrics.isNotEmpty)
           'rubrics': rubrics.map((r) => r.toJson()).toList(),
+        if (criteria.isNotEmpty)
+          'criteria': criteria.map((c) => c.toJson()).toList(),
         'settings': settings.toJson(),
       };
 }

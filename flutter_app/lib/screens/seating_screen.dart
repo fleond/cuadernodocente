@@ -4,6 +4,7 @@ import '../services/grade_calculator.dart';
 import '../services/pdf_service.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/student_avatar.dart';
 
 enum SeatTool { move, att, part, grp }
 
@@ -865,6 +866,10 @@ class _SeatingScreenState extends State<SeatingScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            if (student != null && student.photoFile.isNotEmpty) ...[
+              StudentAvatar(student: student, radius: 10),
+              const SizedBox(height: 1),
+            ],
             Text(
               student?.shortName ?? '–',
               maxLines: 1,

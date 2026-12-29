@@ -9,6 +9,7 @@ import 'package:cuaderno_docente_flutter/data/demo_data.dart';
 import 'package:cuaderno_docente_flutter/main.dart';
 import 'package:cuaderno_docente_flutter/models/models.dart';
 import 'package:cuaderno_docente_flutter/services/drive_sync_service.dart';
+import 'package:cuaderno_docente_flutter/services/excel_export_service.dart';
 import 'package:cuaderno_docente_flutter/services/grade_calculator.dart';
 import 'package:cuaderno_docente_flutter/services/notice_service.dart';
 import 'package:cuaderno_docente_flutter/services/pdf_service.dart';
@@ -578,6 +579,106 @@ void main() {
     );
   });
 
+  test('Conteo 1-toque, Criterios/DBA, Diario, Festivos, Evolución y Excel .xlsx',
+      () {
+    final ctrl = AppController();
+    final course = ctrl.currentCourse!;
+    final stu = ctrl.currentStudents.first;
+
+    // 1. Criterios / Competencias / DBA
+    ctrl.loadSampleCriteria();
+    expect(ctrl.state.criteria.length, greaterThanOrEqualTo(4));
+    final critA = ctrl.state.criteria.first;
+
+    // 2. Actividad tipo conteo (✓ 0/4) + 1 toque suma +1
+    final cntAct = ctrl.addActivity(
+      'Cuaderno de clase',
+      kind: 'count',
+      targetCount: 4,
+      criteriaIds: [critA.id],
+    )!;
+    expect(cntAct.isCount, isTrue);
+    final r1 = ctrl.incrementActivityCount(cntAct, stu.id);
+    expect(r1.count, 1);
+    expect(r1.score, 2.0); // 1.0 + (1/4)*4.0
+    final r2 = ctrl.incrementActivityCount(cntAct, stu.id);
+    expect(r2.count, 2);
+    expect(r2.score, 3.0);
+    ctrl.setActivityCount(cntAct, stu.id, 4);
+    final rMax = ctrl.incrementActivityCount(cntAct, stu.id);
+    expect(rMax.alreadyMax, isTrue);
+    expect(rMax.score, 5.0);
+
+    // Promedio por criterio
+    final critAvgs = GradeCalculator.studentCriteriaAverages(
+      ctrl.yearData,
+      ctrl.state.criteria,
+      stu.id,
+      course.id,
+      ctrl.period,
+      absMin: ctrl.state.settings.absMin,
+    );
+    expect(critAvgs.length, 1);
+    expect(critAvgs.first.criterion.id, critA.id);
+    expect(critAvgs.first.average, 5.0);
+
+    // 3. Diario de clase
+    ctrl.saveJournalEntry(ClassJournalEntry(
+      id: genUid(),
+      courseId: course.id,
+      date: '2026-04-15',
+      period: 2,
+      topic: 'Fracciones equivalentes y taller práctico',
+      pending: 'Revisar ejercicios 4 y 5',
+      notes: 'Buen ritmo del grupo',
+      status: 'hecha',
+      ts: 123456,
+    ));
+    expect(ctrl.journalEntries(courseId: course.id).length, 1);
+
+    // 4. Festivos de Colombia + rango de receso
+    final loadedHol = ctrl.preloadColombianHolidays();
+    expect(loadedHol, greaterThanOrEqualTo(17));
+    expect(ctrl.holidayForDate('${ctrl.state.year}-07-20')?.name,
+        contains('Independencia'));
+    final recAdded = ctrl.addHolidayRange(
+      '${ctrl.state.year}-10-05',
+      '${ctrl.state.year}-10-09',
+      'Semana de receso',
+      'receso',
+    );
+    expect(recAdded, 5);
+
+    // 5. Evolución por periodo
+    final evo = GradeCalculator.studentPeriodEvolution(
+      ctrl.yearData,
+      stu.id,
+      course.id,
+      ctrl.state.settings,
+    );
+    expect(evo.length, ctrl.state.settings.nper);
+
+    // 6. Exportación nativa Excel (.xlsx) válida (firma PKZIP + OOXML)
+    final xlsxBytes = ExcelExportService.buildCourseWorkbookBytes(
+      state: ctrl.state,
+      course: course,
+      period: ctrl.period,
+    );
+    expect(xlsxBytes.length, greaterThan(1000));
+    expect(xlsxBytes[0], 0x50); // 'P'
+    expect(xlsxBytes[1], 0x4B); // 'K'
+
+    // 7. Round-trip Drive sync con conteos, criterios, diario y festivos
+    final merged =
+        DriveSyncService.computeMerge(ctrl.state, SyncMeta(), null, 3000000);
+    final remote = AppState.empty();
+    DriveSyncService.computeMerge(remote, SyncMeta(), merged.payload, 3001000);
+    expect(remote.criteria.length, ctrl.state.criteria.length);
+    expect(remote.currentYear.activityCounts['${cntAct.id}|${stu.id}'], 4);
+    expect(remote.currentYear.journal.length, 1);
+    expect(remote.currentYear.holidays.length, ctrl.yearData.holidays.length);
+  });
+
   testWidgets('Renderiza estilos Moderno y Cuaderno Tinta y navega pestañas',
       (tester) async {
     final ctrl = AppController();
@@ -621,12 +722,15 @@ void main() {
     // Pantalla Acerca de desde Más
     await tester.tap(find.text('Más').last);
     await tester.pumpAndSettle();
+    expect(find.text('Diario de clase'), findsOneWidget);
+    expect(find.text('Festivos y días inhábiles'), findsOneWidget);
+    expect(find.text('Criterios y competencias / DBA'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Acerca de y diagnóstico'),
       200,
     );
     await tester.tap(find.text('Acerca de y diagnóstico'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Versión 2.3.0'), findsOneWidget);
+    expect(find.textContaining('Versión 2.4.0'), findsOneWidget);
   });
 }

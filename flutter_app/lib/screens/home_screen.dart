@@ -3,6 +3,8 @@ import '../services/grade_calculator.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/analytics_widgets.dart';
+import 'holidays_screen.dart';
+import 'journal_screen.dart';
 import 'observer_screen.dart';
 import 'planner_screen.dart';
 import 'recoveries_screen.dart';
@@ -107,6 +109,7 @@ class HomeScreen extends StatelessWidget {
     final docente = ctrl.state.settings.docente.isEmpty
         ? ctrl.activeProfile.name
         : ctrl.state.settings.docente;
+    final todayHoliday = ctrl.holidayForDate(GradeCalculator.todayIso());
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
@@ -196,6 +199,31 @@ class HomeScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
+        if (todayHoliday != null) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: cs.tertiaryContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.event_busy, size: 18, color: cs.onTertiaryContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Hoy es día inhábil: ${todayHoliday.name}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: cs.onTertiaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         // Selector de cursos en chips
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -597,6 +625,22 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
 
+        if (ctrl.state.settings.nper > 1) ...[
+          const SizedBox(height: 8),
+          PeriodEvolutionChart(
+            title: 'Evolución del promedio · ${course.name}',
+            points: GradeCalculator.coursePeriodEvolution(
+              ctrl.yearData,
+              course.id,
+              ctrl.state.settings,
+            ).map((e) => (label: 'P${e.period}', value: e.average)).toList(),
+            minGrade: ctrl.state.settings.scale.minGrade,
+            maxGrade: ctrl.state.settings.scale.maxGrade,
+            passGrade: ctrl.state.settings.pass,
+            accentColor: cs.primary,
+          ),
+        ],
+
         const SizedBox(height: 16),
         const Text(
           'Módulos',
@@ -622,10 +666,24 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             _QuickCard(
+              icon: Icons.menu_book_outlined,
+              label: 'Diario de clase',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => JournalScreen(ctrl: ctrl)),
+              ),
+            ),
+            _QuickCard(
               icon: Icons.event_note_outlined,
               label: 'Planeación',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => PlannerScreen(ctrl: ctrl)),
+              ),
+            ),
+            _QuickCard(
+              icon: Icons.event_busy_outlined,
+              label: 'Festivos',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => HolidaysScreen(ctrl: ctrl)),
               ),
             ),
             _QuickCard(

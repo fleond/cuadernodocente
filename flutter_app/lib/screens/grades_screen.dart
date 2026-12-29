@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
+import '../services/excel_export_service.dart';
 import '../services/grade_calculator.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/student_avatar.dart';
 import 'categories_screen.dart';
+import 'criteria_screen.dart';
 import 'observer_screen.dart';
 import 'recoveries_screen.dart';
 import 'rubrics_screen.dart';
+import 'student_profile_screen.dart';
 
 class GradesScreen extends StatefulWidget {
   final AppController ctrl;
@@ -189,6 +193,48 @@ class _GradesScreenState extends State<GradesScreen> {
         const SizedBox(width: 4),
         IconButton.filledTonal(
           visualDensity: VisualDensity.compact,
+          tooltip: 'Criterios y competencias / DBA',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => CriteriaScreen(ctrl: ctrl)),
+          ),
+          icon: const Icon(Icons.label_important_outline, size: 19),
+        ),
+        const SizedBox(width: 4),
+        IconButton.filledTonal(
+          visualDensity: VisualDensity.compact,
+          tooltip: ctrl.state.settings.showCriteriaRow
+              ? 'Ocultar fila de criterios'
+              : 'Mostrar fila de criterios',
+          onPressed: () =>
+              ctrl.setShowCriteriaRow(!ctrl.state.settings.showCriteriaRow),
+          icon: Icon(
+            ctrl.state.settings.showCriteriaRow
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+            size: 19,
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton.filledTonal(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Exportar libro Excel (.xlsx)',
+          onPressed: () async {
+            final path = await ExcelExportService.exportCourseWorkbook(
+              state: ctrl.state,
+              course: course,
+              period: ctrl.period,
+            );
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Excel (.xlsx) guardado: $path')),
+              );
+            }
+          },
+          icon: const Icon(Icons.table_view_outlined, size: 19),
+        ),
+        const SizedBox(width: 4),
+        IconButton.filledTonal(
+          visualDensity: VisualDensity.compact,
           tooltip: 'Copiar planilla (Excel / Sheets)',
           onPressed: () async {
             final tsv = GradeCalculator.notasTsv(
@@ -344,24 +390,27 @@ class _GradesScreenState extends State<GradesScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              ChoiceChip(
-                visualDensity: VisualDensity.compact,
-                label: const Text('Nombre', style: TextStyle(fontSize: 12)),
-                selected: ctrl.state.settings.orden != 'apellido',
-                onSelected: (_) => ctrl.setOrderMode('nombre'),
-              ),
-              const SizedBox(width: 6),
-              ChoiceChip(
-                visualDensity: VisualDensity.compact,
-                label: const Text('Apellido', style: TextStyle(fontSize: 12)),
-                selected: ctrl.state.settings.orden == 'apellido',
-                onSelected: (_) => ctrl.setOrderMode('apellido'),
-              ),
-              const Spacer(),
-              toolIcons,
-            ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  visualDensity: VisualDensity.compact,
+                  label: const Text('Nombre', style: TextStyle(fontSize: 12)),
+                  selected: ctrl.state.settings.orden != 'apellido',
+                  onSelected: (_) => ctrl.setOrderMode('nombre'),
+                ),
+                const SizedBox(width: 6),
+                ChoiceChip(
+                  visualDensity: VisualDensity.compact,
+                  label: const Text('Apellido', style: TextStyle(fontSize: 12)),
+                  selected: ctrl.state.settings.orden == 'apellido',
+                  onSelected: (_) => ctrl.setOrderMode('apellido'),
+                ),
+                const SizedBox(width: 10),
+                toolIcons,
+              ],
+            ),
           ),
         ],
       ),
@@ -427,14 +476,18 @@ class _GradesScreenState extends State<GradesScreen> {
       return (cat: cat, acts: acts);
     }).toList();
 
-    final leftWidth = isWide ? 216.0 : 150.0;
-    final actColW = isWide ? 94.0 : 76.0;
+    final leftWidth = isWide ? 240.0 : 168.0;
+    final actColW = isWide ? 96.0 : 78.0;
     final catAvgW = isWide ? 64.0 : 52.0;
     final defColW = isWide ? 78.0 : 64.0;
     final catHeadH = 34.0;
-    final actHeadH = 48.0;
+    final periodActs =
+        catGroups.expand((g) => g.acts).toList(growable: false);
+    final hasAnyCriteria = ctrl.state.settings.showCriteriaRow &&
+        periodActs.any((a) => a.criteriaIds.isNotEmpty);
+    final actHeadH = hasAnyCriteria ? 72.0 : 48.0;
     final headTotalH = catHeadH + actHeadH;
-    final rowH = isWide ? 48.0 : 52.0;
+    final rowH = isWide ? 50.0 : 54.0;
 
     // Ancho dinámico de la columna Comentarios: llena el 100 % de la ventana en Windows/escritorio
     final baseCatsWidth = catGroups.fold<double>(
@@ -446,8 +499,6 @@ class _GradesScreenState extends State<GradesScreen> {
     final remainingW = availableWidth - leftWidth - baseCatsWidth - summaryWidth;
     final commentsColW =
         remainingW > minCommentsW ? remainingW : minCommentsW;
-    final periodActs =
-        catGroups.expand((g) => g.acts).toList(growable: false);
 
     final dayAtt = ctrl.yearData.att[course.id]?[ctrl.selectedDate] ?? const {};
     final shortToday = ctrl.selectedDate.length >= 10
@@ -472,7 +523,7 @@ class _GradesScreenState extends State<GradesScreen> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Toca una nota para calificar · Mantén pulsado el título de una nota para «Misma nota a todos» · Toca P/A para asistencia ($shortToday)',
+                  'Toca una nota para calificar (o +1 en conteo ✓ · mantén pulsado para abrir cuadro) · Toca el nombre para ver ficha · P/A asistencia ($shortToday)',
                   maxLines: isWide ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
@@ -652,16 +703,34 @@ class _GradesScreenState extends State<GradesScreen> {
                                 ),
                               ),
                               const SizedBox(width: 6),
+                              if (ctrl.state.settings.showAvatarsInGrid) ...[
+                                StudentAvatar(
+                                  student: s,
+                                  radius: isWide ? 14 : 12,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
                               Expanded(
-                                child: Text(
-                                  ctrl.displayName(s),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: isWide ? 12.5 : 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: isAbsToday ? cs.error : cs.onSurface,
-                                    height: 1.15,
+                                child: InkWell(
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => StudentProfileScreen(
+                                        ctrl: ctrl,
+                                        studentId: s.id,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    ctrl.displayName(s),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: isWide ? 12.5 : 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color:
+                                          isAbsToday ? cs.error : cs.onSurface,
+                                      height: 1.15,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -892,12 +961,73 @@ class _GradesScreenState extends State<GradesScreen> {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  shortDate,
+                                                  act.isCount
+                                                      ? '✓ /${act.targetCount} · $shortDate'
+                                                      : shortDate,
                                                   style: TextStyle(
                                                     fontSize: 9.5,
-                                                    color: cs.onSurfaceVariant,
+                                                    color: act.isCount
+                                                        ? cs.primary
+                                                        : cs.onSurfaceVariant,
+                                                    fontWeight: act.isCount
+                                                        ? FontWeight.w700
+                                                        : FontWeight.normal,
                                                   ),
                                                 ),
+                                                if (hasAnyCriteria &&
+                                                    act.criteriaIds.isNotEmpty) ...[
+                                                  const SizedBox(height: 3),
+                                                  Wrap(
+                                                    spacing: 2,
+                                                    runSpacing: 2,
+                                                    alignment:
+                                                        WrapAlignment.center,
+                                                    children: act.criteriaIds
+                                                        .take(2)
+                                                        .map((cid) {
+                                                      final cr = ctrl
+                                                          .criterionById(cid);
+                                                      if (cr == null) {
+                                                        return const SizedBox
+                                                            .shrink();
+                                                      }
+                                                      final col = CriteriaScreen
+                                                          .parseColor(
+                                                              cr.colorHex);
+                                                      return Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 4,
+                                                          vertical: 1,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: col.withValues(
+                                                              alpha: 0.14),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(4),
+                                                          border: Border.all(
+                                                            color: col
+                                                                .withValues(
+                                                                    alpha: 0.45),
+                                                            width: 0.6,
+                                                          ),
+                                                        ),
+                                                        child: Text(
+                                                          cr.code,
+                                                          style: TextStyle(
+                                                            fontSize: 8.5,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            color: col,
+                                                          ),
+                                                        ),
+                                                      );
+                                                    }).toList(),
+                                                  ),
+                                                ],
                                               ],
                                             ),
                                           ),
@@ -1310,6 +1440,7 @@ class _GradesScreenState extends State<GradesScreen> {
     final mod = ctrl.gradeModFor(act.id, s.id);
     final hasRubric = ctrl.rubricEvalFor(act.id, s.id) != null;
     final hasComment = ctrl.gradeNoteFor(act.id, s.id).isNotEmpty;
+    final doneCount = act.isCount ? ctrl.countFor(act.id, s.id) : null;
 
     String text = '–';
     Color bg = Colors.transparent;
@@ -1348,7 +1479,29 @@ class _GradesScreenState extends State<GradesScreen> {
     }
 
     return InkWell(
-      onTap: () => _showGradeSheet(
+      onTap: () {
+        if (act.isCount) {
+          final res = ctrl.incrementActivityCount(act, s.id);
+          if (res.alreadyMax) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                duration: const Duration(seconds: 2),
+                content: Text(
+                  '${s.shortName} ya completó ${act.targetCount}/${act.targetCount} · Mantén pulsado para editar',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        _showGradeSheet(
+          context,
+          act: act,
+          students: students,
+          initialIndex: studentIndex,
+        );
+      },
+      onLongPress: () => _showGradeSheet(
         context,
         act: act,
         students: students,
@@ -1380,14 +1533,38 @@ class _GradesScreenState extends State<GradesScreen> {
                   color: bg,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: fg,
-                  ),
-                ),
+                child: act.isCount
+                    ? Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            text,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: fg,
+                              height: 1.05,
+                            ),
+                          ),
+                          Text(
+                            '✓ ${doneCount ?? 0}/${act.targetCount}',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: fg.withValues(alpha: 0.85),
+                              height: 1.1,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        text,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: fg,
+                        ),
+                      ),
               ),
             ),
             if (tag != null)
@@ -2031,6 +2208,111 @@ class _GradesScreenState extends State<GradesScreen> {
                   ],
                   const SizedBox(height: 10),
 
+                  if (act.isCount) ...[
+                    Builder(builder: (context) {
+                      final curCnt = ctrl.countFor(act.id, s.id) ?? 0;
+                      return Container(
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Conteo de entregas / sellos',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                IconButton.filledTonal(
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: curCnt > 0
+                                      ? () {
+                                          final sc = ctrl.setActivityCount(
+                                            act,
+                                            s.id,
+                                            curCnt - 1,
+                                            obs: obsCtrl.text,
+                                          );
+                                          setState(() {
+                                            textCtrl.text =
+                                                GradeCalculator.formatNote(sc);
+                                          });
+                                        }
+                                      : null,
+                                  icon: const Icon(Icons.remove),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
+                                  child: Text(
+                                    '✓ $curCnt / ${act.targetCount}',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                                IconButton.filled(
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: curCnt < act.targetCount
+                                      ? () {
+                                          final sc = ctrl.setActivityCount(
+                                            act,
+                                            s.id,
+                                            curCnt + 1,
+                                            obs: obsCtrl.text,
+                                          );
+                                          setState(() {
+                                            textCtrl.text =
+                                                GradeCalculator.formatNote(sc);
+                                          });
+                                        }
+                                      : null,
+                                  icon: const Icon(Icons.add),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: List.generate(
+                                act.targetCount + 1,
+                                (k) => ChoiceChip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text('$k/${act.targetCount}'),
+                                  selected: curCnt == k &&
+                                      ctrl.countFor(act.id, s.id) != null,
+                                  onSelected: (_) {
+                                    final sc = ctrl.setActivityCount(
+                                      act,
+                                      s.id,
+                                      k,
+                                      obs: obsCtrl.text,
+                                    );
+                                    setState(() {
+                                      textCtrl.text =
+                                          GradeCalculator.formatNote(sc);
+                                    });
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+
                   // Botones rápidos de calificación: rellenan la nota sin cerrar
                   // para poder marcar Nivelación o Corrección y elegir Guardar/Siguiente/Cancelar.
                   Wrap(
@@ -2434,55 +2716,162 @@ class _GradesScreenState extends State<GradesScreen> {
         ctrl.selectedCatId ??
         cats.first.id;
     if (!cats.any((c) => c.id == catId)) catId = cats.first.id;
+    var kind = existing?.kind ?? 'num';
+    var targetCount = existing?.targetCount ?? 4;
+    final selectedCriteria = Set<String>.from(existing?.criteriaIds ?? const []);
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
           title: Text(existing == null ? 'Nueva nota / actividad' : 'Editar actividad'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                value: catId,
-                decoration: const InputDecoration(labelText: 'Categoría'),
-                items: cats
-                    .map((c) => DropdownMenuItem(
-                          value: c.id,
-                          child: Text('${c.name} (${c.pct}%)'),
-                        ))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => catId = v);
-                },
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: catId,
+                    decoration: const InputDecoration(labelText: 'Categoría'),
+                    items: cats
+                        .map((c) => DropdownMenuItem(
+                              value: c.id,
+                              child: Text('${c.name} (${c.pct}%)'),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => catId = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre de la nota',
+                      hintText: 'Ej.: Cuaderno de clase o Taller 3',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'num', label: Text('Nota numérica')),
+                      ButtonSegment(value: 'count', label: Text('Conteo ✓ (sellos)')),
+                    ],
+                    selected: {kind},
+                    onSelectionChanged: (s) => setState(() => kind = s.first),
+                  ),
+                  if (kind == 'count') ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Meta de entregas / sellos:',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: targetCount > 1
+                              ? () => setState(() => targetCount--)
+                              : null,
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                        Text(
+                          '$targetCount',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: targetCount < 30
+                              ? () => setState(() => targetCount++)
+                              : null,
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'Un toque en la celda suma +1 (ej. ✓ 2/$targetCount) y calcula la nota proporcional.',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final initial = DateTime.tryParse(date) ?? DateTime.now();
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: initial,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2035),
+                      );
+                      if (picked != null) {
+                        setState(() => date = GradeCalculator.todayIso(picked));
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_today, size: 16),
+                    label: Text('Fecha: $date'),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Criterios / Competencias / DBA',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => CriteriaScreen(ctrl: ctrl),
+                            ),
+                          );
+                          setState(() {});
+                        },
+                        child: const Text('Gestionar'),
+                      ),
+                    ],
+                  ),
+                  if (ctrl.state.criteria.isEmpty)
+                    Text(
+                      'Aún no hay criterios. Pulsa «Gestionar» para crear etiquetas como DBA 4.2 o CEsp 4.',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    )
+                  else
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: ctrl.state.criteria.map((cr) {
+                        final sel = selectedCriteria.contains(cr.id);
+                        return FilterChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(cr.code),
+                          selected: sel,
+                          onSelected: (v) {
+                            setState(() {
+                              if (v) {
+                                selectedCriteria.add(cr.id);
+                              } else {
+                                selectedCriteria.remove(cr.id);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                ],
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre de la nota',
-                  hintText: 'Ej.: Taller de laboratorio 3',
-                ),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final initial = DateTime.tryParse(date) ?? DateTime.now();
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: initial,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2035),
-                  );
-                  if (picked != null) {
-                    setState(() => date = GradeCalculator.todayIso(picked));
-                  }
-                },
-                icon: const Icon(Icons.calendar_today, size: 16),
-                label: Text('Fecha: $date'),
-              ),
-            ],
+            ),
           ),
           actions: [
             if (existing != null)
@@ -2505,13 +2894,23 @@ class _GradesScreenState extends State<GradesScreen> {
                 if (nameCtrl.text.trim().isNotEmpty) {
                   if (existing == null) {
                     ctrl.selectCategory(catId);
-                    ctrl.addActivity(nameCtrl.text, catId: catId, date: date);
+                    ctrl.addActivity(
+                      nameCtrl.text,
+                      catId: catId,
+                      date: date,
+                      kind: kind,
+                      targetCount: targetCount,
+                      criteriaIds: selectedCriteria.toList(),
+                    );
                   } else {
                     ctrl.updateActivity(
                       existing.id,
                       nameCtrl.text,
                       date,
                       catId: catId,
+                      kind: kind,
+                      targetCount: targetCount,
+                      criteriaIds: selectedCriteria.toList(),
                     );
                   }
                   Navigator.pop(ctx);

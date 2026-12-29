@@ -400,3 +400,234 @@ class MinimalProgressCircle extends StatelessWidget {
     );
   }
 }
+
+/// Gráfico de evolución por periodos (P1 → P2 → P3 → P4) con línea de nota mínima aprobatoria.
+class PeriodEvolutionChart extends StatelessWidget {
+  final String title;
+  final List<({String label, double? value})> points;
+  final double minGrade;
+  final double maxGrade;
+  final double passGrade;
+  final Color accentColor;
+
+  const PeriodEvolutionChart({
+    super.key,
+    required this.title,
+    required this.points,
+    required this.minGrade,
+    required this.maxGrade,
+    required this.passGrade,
+    required this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final hasAny = points.any((p) => p.value != null);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Text(
+                  'Mín. ${passGrade.toStringAsFixed(1).replaceAll('.', ',')}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: cs.error,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (!hasAny)
+              Text(
+                'Aún no hay calificaciones registradas en los periodos.',
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+            else ...[
+              SizedBox(
+                height: 148,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _PeriodLinePainter(
+                    points: points,
+                    minGrade: minGrade,
+                    maxGrade: maxGrade,
+                    passGrade: passGrade,
+                    lineColor: accentColor,
+                    passColor: cs.error,
+                    gridColor: cs.outlineVariant.withValues(alpha: 0.55),
+                    textColor: cs.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: points.map((p) {
+                  final low = p.value != null && p.value! < passGrade;
+                  return Column(
+                    children: [
+                      Text(
+                        p.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        p.value == null
+                            ? '–'
+                            : p.value!.toStringAsFixed(1).replaceAll('.', ','),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          color: p.value == null
+                              ? cs.onSurfaceVariant
+                              : (low ? cs.error : accentColor),
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PeriodLinePainter extends CustomPainter {
+  final List<({String label, double? value})> points;
+  final double minGrade;
+  final double maxGrade;
+  final double passGrade;
+  final Color lineColor;
+  final Color passColor;
+  final Color gridColor;
+  final Color textColor;
+
+  _PeriodLinePainter({
+    required this.points,
+    required this.minGrade,
+    required this.maxGrade,
+    required this.passGrade,
+    required this.lineColor,
+    required this.passColor,
+    required this.gridColor,
+    required this.textColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final span = (maxGrade - minGrade).abs();
+    if (span <= 0 || points.isEmpty) return;
+    const padL = 26.0;
+    const padR = 16.0;
+    const padT = 14.0;
+    const padB = 14.0;
+    final chartW = (size.width - padL - padR).clamp(20.0, double.infinity);
+    final chartH = (size.height - padT - padB).clamp(20.0, double.infinity);
+
+    double yFor(double v) {
+      final norm = ((v - minGrade) / span).clamp(0.0, 1.0);
+      return padT + chartH * (1.0 - norm);
+    }
+
+    double xFor(int idx) {
+      if (points.length == 1) return padL + chartW / 2;
+      return padL + (chartW * idx / (points.length - 1));
+    }
+
+    // Líneas horizontales guía (min, mid, max)
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+    for (final v in [minGrade, (minGrade + maxGrade) / 2, maxGrade]) {
+      final y = yFor(v);
+      canvas.drawLine(Offset(padL, y), Offset(padL + chartW, y), gridPaint);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: v.toStringAsFixed(0),
+          style: TextStyle(fontSize: 9.5, color: textColor.withValues(alpha: 0.65)),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(2, y - tp.height / 2));
+    }
+
+    // Línea punteada de aprobación
+    final passY = yFor(passGrade);
+    final passPaint = Paint()
+      ..color = passColor.withValues(alpha: 0.7)
+      ..strokeWidth = 1.4;
+    for (double x = padL; x < padL + chartW; x += 8) {
+      canvas.drawLine(
+        Offset(x, passY),
+        Offset((x + 4).clamp(padL, padL + chartW), passY),
+        passPaint,
+      );
+    }
+
+    // Polilínea de notas
+    final linePaint = Paint()
+      ..color = lineColor
+      ..strokeWidth = 2.6
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final path = Path();
+    var started = false;
+    final dotOffsets = <({Offset pos, bool low})>[];
+    for (var i = 0; i < points.length; i++) {
+      final v = points[i].value;
+      if (v == null) {
+        started = false;
+        continue;
+      }
+      final pt = Offset(xFor(i), yFor(v));
+      dotOffsets.add((pos: pt, low: v < passGrade));
+      if (!started) {
+        path.moveTo(pt.dx, pt.dy);
+        started = true;
+      } else {
+        path.lineTo(pt.dx, pt.dy);
+      }
+    }
+    canvas.drawPath(path, linePaint);
+
+    // Puntos
+    for (final d in dotOffsets) {
+      canvas.drawCircle(
+        d.pos,
+        5.5,
+        Paint()..color = d.low ? passColor : lineColor,
+      );
+      canvas.drawCircle(
+        d.pos,
+        2.5,
+        Paint()..color = Colors.white,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PeriodLinePainter old) => true;
+}

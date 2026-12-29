@@ -95,6 +95,98 @@ class PdfService {
     return file.path;
   }
 
+  static Future<String> exportStudentReport({
+    required AppState state,
+    required Course course,
+    required Student student,
+    required int period,
+    bool allPeriods = false,
+  }) async {
+    final bytes = await buildStudentReportPdf(
+      state: state,
+      student: student,
+      course: course,
+      period: period,
+      allPeriods: allPeriods,
+    );
+    return shareOrSavePdf(
+      bytes,
+      'Informe-${student.name}-${course.name}-${allPeriods ? "anual" : "P$period"}.pdf',
+      title: 'Informe · ${student.name}',
+    );
+  }
+
+  static Future<String> exportJournalPdf({
+    required AppState state,
+    required List<ClassJournalEntry> entries,
+    required String courseName,
+  }) async {
+    final doc = pw.Document();
+    final set = state.settings;
+    final coursesById = {
+      for (final c in state.currentYear.courses) c.id: c.name,
+    };
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (ctx) => [
+          _banner(
+            title: 'Diario de clase',
+            subtitle:
+                '${set.institucion.isEmpty ? "Institución educativa" : set.institucion} · $courseName · Año ${state.year}',
+            rightText: set.docente.isEmpty
+                ? 'Emitido: ${GradeCalculator.todayIso()}'
+                : 'Docente: ${set.docente}\n${GradeCalculator.todayIso()}',
+          ),
+          pw.SizedBox(height: 12),
+          pw.Table(
+            border: pw.TableBorder.all(color: _line, width: 0.5),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(1.3),
+              1: pw.FlexColumnWidth(1.2),
+              2: pw.FlexColumnWidth(3.0),
+              3: pw.FlexColumnWidth(2.2),
+            },
+            children: [
+              pw.TableRow(
+                decoration: const pw.BoxDecoration(color: _brandLight),
+                children: [
+                  _th('Fecha'),
+                  _th('Curso / Est.'),
+                  _th('Lo trabajado'),
+                  _th('Pendientes / Obs.'),
+                ],
+              ),
+              ...entries.map((e) {
+                final cName = coursesById[e.courseId] ?? '';
+                final rightNotes = [
+                  if (e.pending.isNotEmpty) 'Pend.: ${e.pending}',
+                  if (e.notes.isNotEmpty) e.notes,
+                ].join('\n');
+                return pw.TableRow(
+                  children: [
+                    _td('${e.date}\nP${e.period}', bold: true),
+                    _td('$cName\n(${e.status})'),
+                    _td(e.topic),
+                    _td(rightNotes),
+                  ],
+                );
+              }),
+            ],
+          ),
+        ],
+      ),
+    );
+    final bytes = await doc.save();
+    return shareOrSavePdf(
+      bytes,
+      'Diario-clase-$courseName-${state.year}.pdf',
+      title: 'Diario de clase · $courseName',
+    );
+  }
+
   static Future<Uint8List> buildStudentReportPdf({
     required AppState state,
     required Student student,
@@ -138,6 +230,22 @@ class PdfService {
     final attPct = attSum.recorded > 0
         ? (((attSum.present + attSum.late) / attSum.recorded) * 100).round()
         : null;
+
+    final evo = GradeCalculator.studentPeriodEvolution(
+      y,
+      student.id,
+      course.id,
+      set,
+    );
+    final evoGradedCount = evo.where((e) => e.grade != null).length;
+    final criteriaAvgs = GradeCalculator.studentCriteriaAverages(
+      y,
+      state.criteria,
+      student.id,
+      course.id,
+      allPeriods ? 0 : period,
+      absMin: set.absMin,
+    );
 
     final obsList = y.obs
         .where((o) =>
@@ -305,13 +413,18 @@ class PdfService {
                   );
                   final miss = y.grades['${a.id}|${student.id}'] == null &&
                       y.missing['${a.id}|${student.id}'] == true;
+                  final cnt = a.isCount
+                      ? y.activityCounts['${a.id}|${student.id}']
+                      : null;
                   final val = miss
                       ? 'No entregó'
                       : (eff.kind == 'ex'
                           ? 'Eximido'
                           : (eff.kind == 'min'
                               ? '${GradeCalculator.formatNote(eff.value)} (no presente)'
-                              : GradeCalculator.formatNote(eff.value)));
+                              : (cnt != null
+                                  ? '${GradeCalculator.formatNote(eff.value)} ($cnt/${a.targetCount})'
+                                  : GradeCalculator.formatNote(eff.value))));
                   final rEval = y.rubricEvals['${a.id}|${student.id}'];
                   String rDetail = '';
                   if (rEval != null) {
@@ -438,6 +551,100 @@ class PdfService {
                 ],
               );
             }),
+          ],
+          if (includeGrades && evoGradedCount >= 2) ...[
+            _sectionTitle('Evolución por periodo (${state.year})'),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(
+                color: const PdfColor.fromInt(0xFFF6F8F7),
+                border: pw.Border.all(color: _line, width: 0.6),
+                borderRadius: pw.BorderRadius.circular(4),
+              ),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
+                children: evo.map((pt) {
+                  final span = (set.scale.maxGrade - set.scale.minGrade).abs();
+                  final frac = (pt.grade == null || span <= 0)
+                      ? 0.0
+                      : ((pt.grade! - set.scale.minGrade) / span)
+                          .clamp(0.05, 1.0);
+                  final isLow = pt.grade != null && pt.grade! < set.pass;
+                  return pw.Column(
+                    mainAxisSize: pw.MainAxisSize.min,
+                    children: [
+                      pw.Text(
+                        GradeCalculator.formatNote(pt.grade),
+                        style: pw.TextStyle(
+                          fontSize: 9,
+                          fontWeight: pw.FontWeight.bold,
+                          color: isLow ? _red : _brand,
+                        ),
+                      ),
+                      pw.SizedBox(height: 3),
+                      pw.Container(
+                        width: 24,
+                        height: 46,
+                        alignment: pw.Alignment.bottomCenter,
+                        color: const PdfColor.fromInt(0xFFE5EAE7),
+                        child: pt.grade == null
+                            ? pw.SizedBox.shrink()
+                            : pw.Container(
+                                width: 24,
+                                height: 46 * frac,
+                                color: isLow ? _red : _brand,
+                              ),
+                      ),
+                      pw.SizedBox(height: 3),
+                      pw.Text(
+                        'P${pt.period}',
+                        style: const pw.TextStyle(fontSize: 8.5, color: _muted),
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+          if (includeGrades && criteriaAvgs.isNotEmpty) ...[
+            _sectionTitle('Dominio por criterios / competencias / DBA'),
+            pw.Table(
+              border: pw.TableBorder.symmetric(
+                inside: const pw.BorderSide(color: _line, width: 0.4),
+              ),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(1.1),
+                1: pw.FlexColumnWidth(3.2),
+                2: pw.FlexColumnWidth(1.1),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(
+                    color: PdfColor.fromInt(0xFFE8EEEB),
+                  ),
+                  children: [
+                    _th('Código'),
+                    _th('Criterio / Competencia'),
+                    _th('Promedio', align: pw.TextAlign.right),
+                  ],
+                ),
+                ...criteriaAvgs.map(
+                  (cr) => pw.TableRow(
+                    children: [
+                      _td(cr.criterion.code, bold: true, color: _blue),
+                      _td(cr.criterion.name),
+                      _td(
+                        '${GradeCalculator.formatNote(cr.average)} (${cr.count})',
+                        bold: true,
+                        align: pw.TextAlign.right,
+                        color: cr.average < set.pass ? _red : _brand,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ],
           if (includeAttendance) ...[
             _sectionTitle('Récord de asistencia'),

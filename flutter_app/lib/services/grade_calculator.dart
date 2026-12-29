@@ -99,6 +99,168 @@ class GradeCalculator {
     return (v * 10).round() / 10.0;
   }
 
+  /// Convierte un conteo de sellos/entregas (`done / target`) a nota numérica
+  /// proporcional a la escala configurada, redondeada a 1 decimal.
+  static double countToGrade(int done, int target, PerformanceScale scale) {
+    final safeTarget = target <= 0 ? 1 : target;
+    final clamped = done.clamp(0, safeTarget);
+    final raw = scale.minGrade +
+        (clamped / safeTarget) * (scale.maxGrade - scale.minGrade);
+    return (raw * 10).round() / 10.0;
+  }
+
+  /// Calcula el promedio alcanzado por un estudiante en cada criterio/competencia
+  /// evaluado durante el periodo (o en todo el año si `period == 0`).
+  static List<({EvalCriterion criterion, double average, int count})>
+      studentCriteriaAverages(
+    YearData y,
+    List<EvalCriterion> catalog,
+    String studentId,
+    String courseId,
+    int period, {
+    double absMin = 1.0,
+  }) {
+    if (catalog.isEmpty) return const [];
+    final byId = {for (final c in catalog) c.id: c};
+    final sums = <String, double>{};
+    final counts = <String, int>{};
+    for (final a in y.activities) {
+      if (a.courseId != courseId) continue;
+      if (period > 0 && a.period != period) continue;
+      if (a.criteriaIds.isEmpty) continue;
+      final ef = effectiveGrade(y, a, studentId, absMin: absMin);
+      if (ef.value == null) continue;
+      for (final cid in a.criteriaIds) {
+        if (!byId.containsKey(cid)) continue;
+        sums[cid] = (sums[cid] ?? 0.0) + ef.value!;
+        counts[cid] = (counts[cid] ?? 0) + 1;
+      }
+    }
+    final out = <({EvalCriterion criterion, double average, int count})>[];
+    for (final cr in catalog) {
+      final cnt = counts[cr.id] ?? 0;
+      if (cnt > 0) {
+        out.add((
+          criterion: cr,
+          average: ((sums[cr.id]! / cnt) * 10).round() / 10.0,
+          count: cnt,
+        ));
+      }
+    }
+    return out;
+  }
+
+  /// Evolución de la nota definitiva de un estudiante entre todos los periodos `P1..Pn`.
+  static List<({int period, double? grade})> studentPeriodEvolution(
+    YearData y,
+    String studentId,
+    String courseId,
+    AppSettings settings,
+  ) {
+    final n = settings.nper.clamp(1, 6);
+    return List.generate(n, (i) {
+      final p = i + 1;
+      final g = finalGrade(
+        y,
+        studentId,
+        courseId,
+        p,
+        passMark: settings.pass,
+        absMin: settings.absMin,
+      );
+      return (period: p, grade: g);
+    });
+  }
+
+  /// Evolución del promedio general de un curso entre todos los periodos `P1..Pn`.
+  static List<({int period, double? average})> coursePeriodEvolution(
+    YearData y,
+    String courseId,
+    AppSettings settings,
+  ) {
+    final n = settings.nper.clamp(1, 6);
+    final stus = activeStudents(y, courseId, settings);
+    return List.generate(n, (i) {
+      final p = i + 1;
+      final vals = <double>[];
+      for (final s in stus) {
+        final g = finalGrade(
+          y,
+          s.id,
+          courseId,
+          p,
+          passMark: settings.pass,
+          absMin: settings.absMin,
+        );
+        if (g != null) vals.add(g);
+      }
+      final avg = vals.isEmpty
+          ? null
+          : ((vals.reduce((a, b) => a + b) / vals.length) * 10).round() / 10.0;
+      return (period: p, average: avg);
+    });
+  }
+
+  /// Busca si una fecha ISO (`YYYY-MM-DD`) está marcada como festivo o día inhábil.
+  static HolidayEntry? holidayForDate(YearData y, String iso) {
+    for (final h in y.holidays) {
+      if (h.date == iso) return h;
+    }
+    return null;
+  }
+
+  /// Genera la lista estándar de festivos nacionales de Colombia (incluyendo
+  /// Semana Santa y traslados Ley Emiliani) para un año dado.
+  static List<HolidayEntry> colombianHolidays(int year) {
+    DateTime nextMonday(DateTime d) {
+      if (d.weekday == DateTime.monday) return d;
+      return d.add(Duration(days: (DateTime.monday - d.weekday + 7) % 7));
+    }
+
+    // Algoritmo gregoriano (Meeus/Jones/Butcher) para Domingo de Pascua.
+    final a = year % 19;
+    final b = year ~/ 100;
+    final c = year % 100;
+    final d = b ~/ 4;
+    final e = b % 4;
+    final f = (b + 8) ~/ 25;
+    final g = (b - f + 1) ~/ 3;
+    final h = (19 * a + b - d - g + 15) % 30;
+    final i = c ~/ 4;
+    final k = c % 4;
+    final l = (32 + 2 * e + 2 * i - h - k) % 7;
+    final m = (a + 11 * h + 22 * l) ~/ 451;
+    final month = (h + l - 7 * m + 114) ~/ 31;
+    final day = ((h + l - 7 * m + 114) % 31) + 1;
+    final easter = DateTime(year, month, day);
+
+    String fmt(DateTime dt) =>
+        '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+    final list = <HolidayEntry>[
+      HolidayEntry(date: fmt(DateTime(year, 1, 1)), name: 'Año Nuevo'),
+      HolidayEntry(date: fmt(nextMonday(DateTime(year, 1, 6))), name: 'Reyes Magos'),
+      HolidayEntry(date: fmt(nextMonday(DateTime(year, 3, 19))), name: 'San José'),
+      HolidayEntry(date: fmt(easter.subtract(const Duration(days: 3))), name: 'Jueves Santo'),
+      HolidayEntry(date: fmt(easter.subtract(const Duration(days: 2))), name: 'Viernes Santo'),
+      HolidayEntry(date: fmt(DateTime(year, 5, 1)), name: 'Día del Trabajo'),
+      HolidayEntry(date: fmt(nextMonday(easter.add(const Duration(days: 39)))), name: 'Ascensión del Señor'),
+      HolidayEntry(date: fmt(nextMonday(easter.add(const Duration(days: 60)))), name: 'Corpus Christi'),
+      HolidayEntry(date: fmt(nextMonday(easter.add(const Duration(days: 68)))), name: 'Sagrado Corazón'),
+      HolidayEntry(date: fmt(nextMonday(DateTime(year, 6, 29))), name: 'San Pedro y San Pablo'),
+      HolidayEntry(date: fmt(DateTime(year, 7, 20)), name: 'Independencia de Colombia'),
+      HolidayEntry(date: fmt(DateTime(year, 8, 7)), name: 'Batalla de Boyacá'),
+      HolidayEntry(date: fmt(nextMonday(DateTime(year, 8, 15))), name: 'Asunción de la Virgen'),
+      HolidayEntry(date: fmt(nextMonday(DateTime(year, 10, 12))), name: 'Día de la Raza'),
+      HolidayEntry(date: fmt(nextMonday(DateTime(year, 11, 1))), name: 'Todos los Santos'),
+      HolidayEntry(date: fmt(nextMonday(DateTime(year, 11, 11))), name: 'Independencia de Cartagena'),
+      HolidayEntry(date: fmt(DateTime(year, 12, 8)), name: 'Inmaculada Concepción'),
+      HolidayEntry(date: fmt(DateTime(year, 12, 25)), name: 'Navidad'),
+    ];
+    list.sort((x, y) => x.date.compareTo(y.date));
+    return list;
+  }
+
   /// Devuelve el nivel de desempeño (SIEE / escala institucional) para una nota.
   static ScaleLevel? levelForGrade(double? note, PerformanceScale scale) {
     if (note == null || !scale.enabled || scale.levels.isEmpty) return null;

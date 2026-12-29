@@ -5,6 +5,9 @@ import 'about_screen.dart';
 import 'appearance_screen.dart';
 import 'backups_screen.dart';
 import 'categories_screen.dart';
+import 'criteria_screen.dart';
+import 'holidays_screen.dart';
+import 'journal_screen.dart';
 import 'observer_screen.dart';
 import 'planner_screen.dart';
 import 'recoveries_screen.dart';
@@ -57,6 +60,30 @@ class MoreScreen extends StatelessWidget {
                 'Planeación',
                 'Lista, semana, mes, vínculo a notas y PDF',
                 () => PlannerScreen(ctrl: ctrl),
+              ),
+              const Divider(height: 1),
+              _item(
+                context,
+                Icons.menu_book_outlined,
+                'Diario de clase',
+                '${ctrl.yearData.journal.length} entrada(s) · bitácora diaria de sesiones y PDF',
+                () => JournalScreen(ctrl: ctrl),
+              ),
+              const Divider(height: 1),
+              _item(
+                context,
+                Icons.event_busy_outlined,
+                'Festivos y días inhábiles',
+                '${ctrl.yearData.holidays.length} día(s) en ${ctrl.state.year} · Colombia, recesos y jornadas',
+                () => HolidaysScreen(ctrl: ctrl),
+              ),
+              const Divider(height: 1),
+              _item(
+                context,
+                Icons.label_important_outline,
+                'Criterios y competencias / DBA',
+                '${ctrl.state.criteria.length} etiqueta(s) · seguimiento por competencias',
+                () => CriteriaScreen(ctrl: ctrl),
               ),
               const Divider(height: 1),
               _item(
