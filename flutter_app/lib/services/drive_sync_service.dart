@@ -281,6 +281,15 @@ class DriveSyncService {
       'u': 'Grupos',
       'l': 'Laboratorio',
       'p': 'Plantilla',
+      'q': 'Rúbrica',
+      'e': 'Eval. rúbrica',
+      'd': 'Corrección/Niv.',
+      'v': 'Nota comentada',
+      'w': 'Comentario periodo',
+      'i': 'Conteo',
+      'f': 'Diario de clase',
+      'j': 'Día inhábil',
+      'C': 'Criterio/Comp.',
       'z': 'Ajuste',
     };
     return '$yr${map[k[0]] ?? "Dato"}';
@@ -338,6 +347,13 @@ class DriveSyncService {
       d.gradeMods.forEach((k, v) => put('${p}d:$k', v.toJson()));
       d.gradeNotes.forEach((k, v) => put('${p}v:$k', v));
       d.periodComments.forEach((k, v) => put('${p}w:$k', v));
+      d.activityCounts.forEach((k, v) => put('${p}i:$k', v));
+      for (final entry in d.journal) {
+        put('${p}f:${entry.id}', entry.toJson());
+      }
+      for (final h in d.holidays) {
+        put('${p}j:${h.date}', h.toJson());
+      }
     });
 
     for (final l in state.labs) {
@@ -345,6 +361,9 @@ class DriveSyncService {
     }
     for (final r in state.rubrics) {
       put('q:${r.id}', r.toJson());
+    }
+    for (final cr in state.criteria) {
+      put('C:${cr.id}', cr.toJson());
     }
     state.templates.forEach((k, v) => put('p:$k', v));
 
@@ -409,6 +428,10 @@ class DriveSyncService {
     }
     if (t == 'q') {
       upsert(state.rubrics, (e) => e.id, Rubric.fromJson);
+      return;
+    }
+    if (t == 'C') {
+      upsert(state.criteria, (e) => e.id, EvalCriterion.fromJson);
       return;
     }
     if (t == 'p') {
@@ -550,6 +573,19 @@ class DriveSyncService {
         } else {
           d.periodComments[r] = val.toString();
         }
+        break;
+      case 'i':
+        if (del) {
+          d.activityCounts.remove(r);
+        } else if (val is num) {
+          d.activityCounts[r] = val.toInt();
+        }
+        break;
+      case 'f':
+        upsert(d.journal, (e) => e.id, ClassJournalEntry.fromJson);
+        break;
+      case 'j':
+        upsert(d.holidays, (e) => e.date, HolidayEntry.fromJson);
         break;
     }
   }
@@ -1139,11 +1175,15 @@ class DriveSyncService {
 
   static Future<String?> _ensureFolder(
     http.Client client,
-    Map<String, String> headers,
-  ) async {
+    Map<String, String> headers, {
+    String name = folderName,
+    String? parentId,
+  }) async {
     try {
+      final parentFilter =
+          parentId != null ? " and '$parentId' in parents" : '';
       final q =
-          "name='$folderName' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+          "name='${name.replaceAll("'", "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false$parentFilter";
       final r = await client.get(
         Uri.https('www.googleapis.com', '/drive/v3/files', {
           'q': q,
@@ -1161,12 +1201,126 @@ class DriveSyncService {
         Uri.https('www.googleapis.com', '/drive/v3/files', {'fields': 'id'}),
         headers: {...headers, 'Content-Type': 'application/json'},
         body: jsonEncode({
-          'name': folderName,
+          'name': name,
           'mimeType': 'application/vnd.google-apps.folder',
+          if (parentId != null) 'parents': [parentId],
         }),
       );
       if (cr.statusCode == 200) return jsonDecode(cr.body)['id']?.toString();
     } catch (_) {}
     return null;
+  }
+
+  /// Sube un archivo binario (foto de estudiante o adjunto) a la carpeta
+  /// `Cuaderno del docente / Adjuntos` en Google Drive y devuelve su `fileId`.
+  static Future<String> uploadMediaFile({
+    required SyncAuth auth,
+    required SyncMeta meta,
+    required String remoteName,
+    required List<int> bytes,
+    String mimeType = 'application/octet-stream',
+    String? existingFileId,
+    http.Client? client,
+  }) async {
+    final httpClient = client ?? http.Client();
+    try {
+      final token = await ensureAccessToken(auth, meta, client: httpClient);
+      final headers = {'Authorization': 'Bearer $token'};
+      if (existingFileId != null && existingFileId.isNotEmpty) {
+        final patchResp = await httpClient
+            .patch(
+              Uri.https(
+                'www.googleapis.com',
+                '/upload/drive/v3/files/$existingFileId',
+                {'uploadType': 'media', 'fields': 'id'},
+              ),
+              headers: {...headers, 'Content-Type': mimeType},
+              body: bytes,
+            )
+            .timeout(const Duration(seconds: 45));
+        if (patchResp.statusCode == 200) {
+          return jsonDecode(patchResp.body)['id'].toString();
+        }
+      }
+
+      final rootId = await _ensureFolder(httpClient, headers);
+      final mediaFolderId = rootId == null
+          ? null
+          : await _ensureFolder(
+              httpClient,
+              headers,
+              name: 'Adjuntos',
+              parentId: rootId,
+            );
+
+      final boundary = 'cdm_${genUid()}';
+      final metaPart = jsonEncode({
+        'name': remoteName,
+        'mimeType': mimeType,
+        if (mediaFolderId != null) 'parents': [mediaFolderId],
+      });
+      final bodyBytes = <int>[
+        ...utf8.encode('--$boundary\r\n'
+            'Content-Type: application/json; charset=UTF-8\r\n\r\n'
+            '$metaPart\r\n'
+            '--$boundary\r\n'
+            'Content-Type: $mimeType\r\n\r\n'),
+        ...bytes,
+        ...utf8.encode('\r\n--$boundary--'),
+      ];
+      final createResp = await httpClient
+          .post(
+            Uri.https(
+              'www.googleapis.com',
+              '/upload/drive/v3/files',
+              {'uploadType': 'multipart', 'fields': 'id'},
+            ),
+            headers: {
+              ...headers,
+              'Content-Type': 'multipart/related; boundary=$boundary',
+            },
+            body: bodyBytes,
+          )
+          .timeout(const Duration(seconds: 45));
+      if (createResp.statusCode != 200) {
+        throw Exception(
+          'No se pudo subir el archivo a Drive (${createResp.statusCode}).',
+        );
+      }
+      return jsonDecode(createResp.body)['id'].toString();
+    } finally {
+      if (client == null) httpClient.close();
+    }
+  }
+
+  /// Descarga un archivo binario previamente subido a Google Drive por su `fileId`.
+  static Future<List<int>> downloadMediaFile({
+    required SyncAuth auth,
+    required SyncMeta meta,
+    required String driveFileId,
+    http.Client? client,
+  }) async {
+    final httpClient = client ?? http.Client();
+    try {
+      final token = await ensureAccessToken(auth, meta, client: httpClient);
+      final resp = await httpClient
+          .get(
+            Uri.https(
+              'www.googleapis.com',
+              '/drive/v3/files/$driveFileId',
+              {'alt': 'media'},
+            ),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 45));
+      if (resp.statusCode != 200) {
+        throw Exception(
+          'No se pudo descargar el archivo desde Drive (${resp.statusCode}).',
+        );
+      }
+      return resp.bodyBytes;
+    } finally {
+      if (client == null) httpClient.close();
+    }
   }
 }

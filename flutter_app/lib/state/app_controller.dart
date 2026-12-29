@@ -11,6 +11,7 @@ import '../data/demo_data.dart';
 import '../models/models.dart';
 import '../services/drive_sync_service.dart';
 import '../services/grade_calculator.dart';
+import '../services/media_storage_service.dart';
 import '../services/reminder_service.dart';
 
 class AppController extends ChangeNotifier {
@@ -112,6 +113,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    await MediaStorageService.warmUp();
     try {
       final prefs = await SharedPreferences.getInstance();
       final pRaw = prefs.getString(_profilesKey);
@@ -1141,7 +1143,14 @@ class AppController extends ChangeNotifier {
   }
 
   // ---------- Notas, no entregó, no presentes, exenciones y recuperaciones ----------
-  Activity? addActivity(String name, {String? catId, String? date}) {
+  Activity? addActivity(
+    String name, {
+    String? catId,
+    String? date,
+    String kind = 'num',
+    int targetCount = 4,
+    List<String> criteriaIds = const [],
+  }) {
     final c = currentCourse;
     final cidCat = catId ?? selectedCatId;
     if (c == null || cidCat == null) return null;
@@ -1152,6 +1161,9 @@ class AppController extends ChangeNotifier {
       period: period,
       name: name.trim(),
       date: (date != null && date.isNotEmpty) ? date : GradeCalculator.todayIso(),
+      kind: kind == 'count' ? 'count' : 'num',
+      targetCount: targetCount.clamp(1, 50),
+      criteriaIds: List<String>.from(criteriaIds),
     );
     yearData.activities.add(act);
     selectedActId = act.id;
@@ -1159,13 +1171,24 @@ class AppController extends ChangeNotifier {
     return act;
   }
 
-  void updateActivity(String id, String name, String date, {String? catId}) {
+  void updateActivity(
+    String id,
+    String name,
+    String date, {
+    String? catId,
+    String? kind,
+    int? targetCount,
+    List<String>? criteriaIds,
+  }) {
     final idx = yearData.activities.indexWhere((a) => a.id == id);
     if (idx < 0) return;
     yearData.activities[idx] = yearData.activities[idx].copyWith(
       name: name.trim(),
       date: date,
       catId: catId,
+      kind: kind,
+      targetCount: targetCount?.clamp(1, 50),
+      criteriaIds: criteriaIds,
     );
     _persist();
   }
@@ -1179,8 +1202,116 @@ class AppController extends ChangeNotifier {
     yearData.rubricEvals.removeWhere((k, _) => k.startsWith('$id|'));
     yearData.gradeMods.removeWhere((k, _) => k.startsWith('$id|'));
     yearData.gradeNotes.removeWhere((k, _) => k.startsWith('$id|'));
+    yearData.activityCounts.removeWhere((k, _) => k.startsWith('$id|'));
     selectedActId = null;
     _syncSelection();
+    _persist();
+  }
+
+  // ---------- Conteo rápido de actividades (ej. ✓ 2/4) ----------
+  int? countFor(String activityId, String studentId) =>
+      yearData.activityCounts['$activityId|$studentId'];
+
+  double? setActivityCount(
+    Activity act,
+    String studentId,
+    int? count, {
+    String? obs,
+  }) {
+    final key = '${act.id}|$studentId';
+    if (obs != null) {
+      final clean = obs.trim();
+      if (clean.isEmpty) {
+        yearData.gradeNotes.remove(key);
+      } else {
+        yearData.gradeNotes[key] = clean;
+      }
+    }
+    if (count == null) {
+      yearData.activityCounts.remove(key);
+      yearData.gradeMods.remove(key);
+      setGrade(act.id, studentId, null);
+      return null;
+    }
+    final clamped = count.clamp(0, act.targetCount);
+    yearData.activityCounts[key] = clamped;
+    final score = GradeCalculator.countToGrade(
+      clamped,
+      act.targetCount,
+      state.settings.scale,
+    );
+    setGrade(act.id, studentId, score);
+    return score;
+  }
+
+  /// Suma +1 al conteo del estudiante con un solo toque en la planilla.
+  /// Devuelve `(count, reachedMaxBefore)` para que la UI informe si ya estaba en la meta.
+  ({int count, double score, bool alreadyMax}) incrementActivityCount(
+    Activity act,
+    String studentId,
+  ) {
+    final cur = countFor(act.id, studentId) ?? 0;
+    if (cur >= act.targetCount) {
+      final score = GradeCalculator.countToGrade(
+        act.targetCount,
+        act.targetCount,
+        state.settings.scale,
+      );
+      return (count: act.targetCount, score: score, alreadyMax: true);
+    }
+    final next = cur + 1;
+    final score = setActivityCount(act, studentId, next)!;
+    return (count: next, score: score, alreadyMax: false);
+  }
+
+  // ---------- Criterios / Competencias / DBA ----------
+  EvalCriterion? criterionById(String id) {
+    for (final c in state.criteria) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  void saveCriterion(EvalCriterion c) {
+    final idx = state.criteria.indexWhere((e) => e.id == c.id);
+    if (idx < 0) {
+      state.criteria.add(c);
+    } else {
+      state.criteria[idx] = c;
+    }
+    _persist();
+  }
+
+  void deleteCriterion(String id) {
+    state.criteria.removeWhere((e) => e.id == id);
+    for (var i = 0; i < yearData.activities.length; i++) {
+      final a = yearData.activities[i];
+      if (a.criteriaIds.contains(id)) {
+        yearData.activities[i] = a.copyWith(
+          criteriaIds: a.criteriaIds.where((x) => x != id).toList(),
+        );
+      }
+    }
+    _persist();
+  }
+
+  void loadSampleCriteria() {
+    final existingCodes = state.criteria.map((c) => c.code.toLowerCase()).toSet();
+    for (final sample in EvalCriterion.sampleCriteria()) {
+      if (!existingCodes.contains(sample.code.toLowerCase())) {
+        state.criteria.add(sample);
+      }
+    }
+    _persist();
+  }
+
+  void setShowCriteriaRow(bool show) {
+    state.settings.showCriteriaRow = show;
+    _persist();
+  }
+
+  void setShowAvatarsInGrid(bool show) {
+    state.settings.showAvatarsInGrid = show;
     _persist();
   }
 
@@ -2259,6 +2390,328 @@ class AppController extends ChangeNotifier {
   void setPdfObs(String text) {
     state.settings.pdfObs = text;
     _persist();
+  }
+
+  // ---------- Diario de clase ----------
+  List<ClassJournalEntry> journalEntries({String? courseId, int? periodFilter}) {
+    final list = yearData.journal.where((e) {
+      if (courseId != null && courseId.isNotEmpty && e.courseId != courseId) {
+        return false;
+      }
+      if (periodFilter != null && periodFilter > 0 && e.period != periodFilter) {
+        return false;
+      }
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        final c = b.date.compareTo(a.date);
+        return c != 0 ? c : b.ts.compareTo(a.ts);
+      });
+    return list;
+  }
+
+  void saveJournalEntry(ClassJournalEntry entry) {
+    final idx = yearData.journal.indexWhere((e) => e.id == entry.id);
+    if (idx < 0) {
+      yearData.journal.add(entry);
+    } else {
+      yearData.journal[idx] = entry;
+    }
+    _persist();
+  }
+
+  void deleteJournalEntry(String id) {
+    yearData.journal.removeWhere((e) => e.id == id);
+    _persist();
+  }
+
+  String plannerSummaryForDate(String courseId, String dateIso) {
+    final items = yearData.plan
+        .where((p) => p.courseId == courseId && p.date == dateIso)
+        .toList();
+    if (items.isEmpty) return '';
+    return items
+        .map((p) => p.desc.trim().isEmpty ? p.title : '${p.title}: ${p.desc.trim()}')
+        .join('\n');
+  }
+
+  // ---------- Festivos y días inhábiles ----------
+  HolidayEntry? holidayForDate(String iso) =>
+      GradeCalculator.holidayForDate(yearData, iso);
+
+  List<HolidayEntry> get sortedHolidays {
+    final list = List<HolidayEntry>.from(yearData.holidays)
+      ..sort((a, b) => a.date.compareTo(b.date));
+    return list;
+  }
+
+  void saveHoliday(HolidayEntry h) {
+    final idx = yearData.holidays.indexWhere((e) => e.date == h.date);
+    if (idx < 0) {
+      yearData.holidays.add(h);
+    } else {
+      yearData.holidays[idx] = h;
+    }
+    _persist();
+  }
+
+  int addHolidayRange(String startIso, String endIso, String name, String kind) {
+    final s = DateTime.tryParse(startIso);
+    final e = DateTime.tryParse(endIso);
+    if (s == null || e == null || e.isBefore(s)) return 0;
+    final cleanName = name.trim().isEmpty ? 'Receso académico' : name.trim();
+    var added = 0;
+    var cur = s;
+    while (!cur.isAfter(e) && added < 90) {
+      final iso = GradeCalculator.todayIso(cur);
+      final idx = yearData.holidays.indexWhere((h) => h.date == iso);
+      final entry = HolidayEntry(date: iso, name: cleanName, kind: kind);
+      if (idx < 0) {
+        yearData.holidays.add(entry);
+      } else {
+        yearData.holidays[idx] = entry;
+      }
+      added++;
+      cur = cur.add(const Duration(days: 1));
+    }
+    if (added > 0) _persist();
+    return added;
+  }
+
+  void deleteHoliday(String dateIso) {
+    yearData.holidays.removeWhere((h) => h.date == dateIso);
+    _persist();
+  }
+
+  int preloadColombianHolidays() {
+    final yr = int.tryParse(state.year) ?? DateTime.now().year;
+    final existing = yearData.holidays.map((h) => h.date).toSet();
+    var added = 0;
+    for (final h in GradeCalculator.colombianHolidays(yr)) {
+      if (!existing.contains(h.date)) {
+        yearData.holidays.add(h);
+        added++;
+      }
+    }
+    if (added > 0) _persist();
+    return added;
+  }
+
+  // ---------- Fotos de perfil y adjuntos (locales + Drive opcional) ----------
+  Student? studentById(String id) {
+    for (final s in yearData.students) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  Future<bool> pickAndSetStudentPhoto(String studentId) async {
+    final s = studentById(studentId);
+    if (s == null) return false;
+    final file = await fs.openFile(
+      acceptedTypeGroups: Platform.isAndroid
+          ? const []
+          : const [
+              fs.XTypeGroup(
+                label: 'Imágenes',
+                extensions: ['jpg', 'jpeg', 'png', 'webp'],
+                mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+              ),
+            ],
+    );
+    if (file == null) return false;
+    final bytes = await file.readAsBytes();
+    final ext = file.name.contains('.') ? file.name.split('.').last : 'jpg';
+    final saved = await MediaStorageService.saveAvatarBytes(
+      studentId,
+      bytes,
+      ext: ext,
+    );
+    updateStudent(s.copyWith(photoFile: saved, photoDriveId: ''));
+    return true;
+  }
+
+  Future<void> removeStudentPhoto(String studentId) async {
+    final s = studentById(studentId);
+    if (s == null) return;
+    if (s.photoFile.isNotEmpty) {
+      await MediaStorageService.deleteAvatar(s.photoFile);
+    }
+    updateStudent(s.copyWith(photoFile: '', photoDriveId: ''));
+  }
+
+  Future<bool> uploadStudentPhotoToDrive(String studentId) async {
+    if (!syncAuth.isConnected) return false;
+    final s = studentById(studentId);
+    if (s == null || s.photoFile.isEmpty) return false;
+    final f = await MediaStorageService.avatarFile(s.photoFile);
+    if (!await f.exists()) return false;
+    final bytes = await f.readAsBytes();
+    final driveId = await DriveSyncService.uploadMediaFile(
+      auth: syncAuth,
+      meta: syncMeta,
+      remoteName: 'avatar_${s.photoFile}',
+      bytes: bytes,
+      mimeType: MediaStorageService.guessMimeType(s.photoFile),
+      existingFileId: s.photoDriveId.isEmpty ? null : s.photoDriveId,
+    );
+    updateStudent(s.copyWith(photoDriveId: driveId));
+    await _persistSync();
+    return true;
+  }
+
+  Future<bool> downloadStudentPhotoFromDrive(String studentId) async {
+    if (!syncAuth.isConnected) return false;
+    final s = studentById(studentId);
+    if (s == null || s.photoDriveId.isEmpty) return false;
+    final bytes = await DriveSyncService.downloadMediaFile(
+      auth: syncAuth,
+      meta: syncMeta,
+      driveFileId: s.photoDriveId,
+    );
+    final ext = s.photoFile.contains('.') ? s.photoFile.split('.').last : 'jpg';
+    final saved = await MediaStorageService.saveAvatarBytes(
+      studentId,
+      bytes,
+      ext: ext,
+    );
+    if (saved != s.photoFile) {
+      updateStudent(s.copyWith(photoFile: saved));
+    } else {
+      notifyListeners();
+    }
+    return true;
+  }
+
+  Future<StudentAttachment?> pickAndAddStudentAttachment(
+    String studentId, {
+    required String title,
+    String kind = 'evidencia',
+  }) async {
+    final s = studentById(studentId);
+    if (s == null) return null;
+    final file = await fs.openFile(
+      acceptedTypeGroups: Platform.isAndroid
+          ? const []
+          : const [
+              fs.XTypeGroup(
+                label: 'Documentos e imágenes',
+                extensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt', 'docx'],
+              ),
+            ],
+    );
+    if (file == null) return null;
+    final bytes = await file.readAsBytes();
+    final saved = await MediaStorageService.saveAttachmentBytes(
+      studentId,
+      file.name,
+      bytes,
+    );
+    final att = StudentAttachment(
+      id: genUid(),
+      title: title.trim().isEmpty ? file.name : title.trim(),
+      kind: kind,
+      fileName: saved,
+      date: GradeCalculator.todayIso(),
+    );
+    updateStudent(s.copyWith(attachments: [att, ...s.attachments]));
+    return att;
+  }
+
+  Future<void> deleteStudentAttachment(String studentId, String attId) async {
+    final s = studentById(studentId);
+    if (s == null) return;
+    final target = s.attachments.where((a) => a.id == attId);
+    if (target.isNotEmpty) {
+      await MediaStorageService.deleteAttachment(studentId, target.first.fileName);
+    }
+    updateStudent(
+      s.copyWith(
+        attachments: s.attachments.where((a) => a.id != attId).toList(),
+      ),
+    );
+  }
+
+  Future<bool> uploadAttachmentToDrive(String studentId, String attId) async {
+    if (!syncAuth.isConnected) return false;
+    final s = studentById(studentId);
+    if (s == null) return false;
+    final idx = s.attachments.indexWhere((a) => a.id == attId);
+    if (idx < 0) return false;
+    final att = s.attachments[idx];
+    final f = await MediaStorageService.attachmentFile(studentId, att.fileName);
+    if (!await f.exists()) return false;
+    final bytes = await f.readAsBytes();
+    final driveId = await DriveSyncService.uploadMediaFile(
+      auth: syncAuth,
+      meta: syncMeta,
+      remoteName: 'att_${studentId}_${att.fileName}',
+      bytes: bytes,
+      mimeType: MediaStorageService.guessMimeType(att.fileName),
+      existingFileId: att.driveFileId.isEmpty ? null : att.driveFileId,
+    );
+    final updatedList = List<StudentAttachment>.from(s.attachments);
+    updatedList[idx] = att.copyWith(driveFileId: driveId);
+    updateStudent(s.copyWith(attachments: updatedList));
+    await _persistSync();
+    return true;
+  }
+
+  Future<File?> downloadAttachmentFromDrive(
+    String studentId,
+    String attId,
+  ) async {
+    if (!syncAuth.isConnected) return null;
+    final s = studentById(studentId);
+    if (s == null) return null;
+    final matches = s.attachments.where((a) => a.id == attId);
+    if (matches.isEmpty || matches.first.driveFileId.isEmpty) return null;
+    final att = matches.first;
+    final bytes = await DriveSyncService.downloadMediaFile(
+      auth: syncAuth,
+      meta: syncMeta,
+      driveFileId: att.driveFileId,
+    );
+    await MediaStorageService.saveAttachmentBytes(
+      studentId,
+      att.fileName,
+      bytes,
+      customFileName: att.fileName,
+    );
+    notifyListeners();
+    return MediaStorageService.attachmentFile(studentId, att.fileName);
+  }
+
+  /// Sincroniza opcionalmente (a petición del docente) fotos y adjuntos con Google Drive
+  /// para compartirlos entre equipos: sube los archivos locales sin driveId y descarga
+  /// los que tienen driveId pero no existen localmente.
+  Future<({int uploaded, int downloaded})> syncMediaWithDrive() async {
+    if (!syncAuth.isConnected) return (uploaded: 0, downloaded: 0);
+    var up = 0;
+    var down = 0;
+    for (final s in List<Student>.from(yearData.students)) {
+      if (s.photoFile.isNotEmpty) {
+        final f = await MediaStorageService.avatarFile(s.photoFile);
+        final exists = await f.exists();
+        if (exists && s.photoDriveId.isEmpty) {
+          if (await uploadStudentPhotoToDrive(s.id)) up++;
+        } else if (!exists && s.photoDriveId.isNotEmpty) {
+          if (await downloadStudentPhotoFromDrive(s.id)) down++;
+        }
+      }
+      final refreshed = studentById(s.id);
+      if (refreshed == null) continue;
+      for (final att in List<StudentAttachment>.from(refreshed.attachments)) {
+        final f = await MediaStorageService.attachmentFile(s.id, att.fileName);
+        final exists = await f.exists();
+        if (exists && att.driveFileId.isEmpty) {
+          if (await uploadAttachmentToDrive(s.id, att.id)) up++;
+        } else if (!exists && att.driveFileId.isNotEmpty) {
+          if (await downloadAttachmentFromDrive(s.id, att.id) != null) down++;
+        }
+      }
+    }
+    return (uploaded: up, downloaded: down);
   }
 
   // ---------- Importación / Exportación compatible ----------

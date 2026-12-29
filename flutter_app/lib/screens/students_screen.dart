@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../state/app_controller.dart';
+import '../widgets/student_avatar.dart';
 import 'roulette_screen.dart';
+import 'student_profile_screen.dart';
 
 class StudentsScreen extends StatefulWidget {
   final AppController ctrl;
@@ -259,13 +261,6 @@ class _StudentsScreenState extends State<StudentsScreen> {
                   )
                 else
                   ...filtered.map((s) {
-                    final initials = s.name
-                        .trim()
-                        .split(RegExp(r'\s+'))
-                        .where((w) => w.isNotEmpty)
-                        .take(2)
-                        .map((w) => w[0].toUpperCase())
-                        .join();
                     return Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
@@ -280,7 +275,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
                                   }
                                 }),
                               )
-                            : CircleAvatar(child: Text(initials)),
+                            : StudentAvatar(student: s, radius: 20),
                         title: Row(
                           children: [
                             Expanded(
@@ -306,16 +301,28 @@ class _StudentsScreenState extends State<StudentsScreen> {
                         ),
                         subtitle: Text(
                           s.guardian.name.isEmpty
-                              ? 'Sin acudiente registrado'
+                              ? 'Toca para ver ficha, foto y evolución'
                               : '${s.guardian.name}${s.guardian.phone.isNotEmpty ? " · ${s.guardian.phone}" : ""}',
                         ),
                         trailing: _bulkMode
                             ? null
-                            : FilterChip(
-                                label: const Text('Pref.'),
-                                selected: s.pref,
-                                onSelected: (_) =>
-                                    ctrl.togglePreferential(s.id),
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FilterChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: const Text('Pref.'),
+                                    selected: s.pref,
+                                    onSelected: (_) =>
+                                        ctrl.togglePreferential(s.id),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Editar datos',
+                                    icon: const Icon(Icons.edit_outlined, size: 19),
+                                    onPressed: () =>
+                                        _showStudentDialog(context, existing: s),
+                                  ),
+                                ],
                               ),
                         onTap: () {
                           if (_bulkMode) {
@@ -327,7 +334,14 @@ class _StudentsScreenState extends State<StudentsScreen> {
                               }
                             });
                           } else {
-                            _showStudentDialog(context, existing: s);
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => StudentProfileScreen(
+                                  ctrl: ctrl,
+                                  studentId: s.id,
+                                ),
+                              ),
+                            );
                           }
                         },
                       ),

@@ -1,0 +1,5 @@
+- Quick stamp/count activities (✓ 2/4): single tap adds +1 with proportional grade; long press opens full editor.
+- Evaluation criteria & competencies tags on gradebook columns, student profile, and PDF reports.
+- Class Journal (with Planner import & PDF) plus Holidays & non-school days calendar.
+- Student profile with local photo & attachments (optional Google Drive sharing) and P1–P4 evolution chart.
+- Native multi-sheet styled Excel (.xlsx) export.

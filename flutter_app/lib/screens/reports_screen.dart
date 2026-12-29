@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
+import '../services/excel_export_service.dart';
 import '../services/grade_calculator.dart';
 import '../services/notice_service.dart';
 import '../services/pdf_service.dart';
@@ -433,6 +434,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   labelText: 'Observación general para el PDF (opcional)',
                 ),
                 onChanged: ctrl.setPdfObs,
+              ),
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                onPressed: () async {
+                  final path = await ExcelExportService.exportCourseWorkbook(
+                    state: ctrl.state,
+                    course: course,
+                    period: ctrl.period,
+                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Libro Excel (.xlsx) listo: $path')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.table_view_outlined, size: 18),
+                label: Text('Exportar libro Excel (.xlsx) · ${course.name}'),
               ),
             ],
           ),

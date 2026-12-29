@@ -1,3 +1,5 @@
-- Aprovechamiento total de la ventana maximizada en Windows, Linux y tabletas (sin límite de 940 px en Notas, Asistencia y Plano) con expansión automática de la columna final.
-- Comentario u observación individual en cada calificación (siempre disponible en el cuadro de nota con indicador visual en la celda).
-- Nueva columna «Comentarios» al final de la Planilla para cada estudiante (resumen del periodo, comentarios en notas, acceso al Observador, copia Excel/TSV e inclusión en el PDF).
+- Conteo rápido en Planilla (✓ 2/4): 1 toque suma +1 con nota proporcional; pulsación larga abre edición.
+- Criterios, competencias y DBA: pastillas en Planilla, promedio por criterio en Ficha y PDF.
+- Diario de clase con importación desde Planeación y PDF, más calendario de Festivos/Recesos (Colombia).
+- Ficha del estudiante con foto local, adjuntos (subida opcional a Drive) y gráfico de evolución P1–P4.
+- Exportación nativa a Excel (.xlsx) con 4 hojas estilizadas y colores.

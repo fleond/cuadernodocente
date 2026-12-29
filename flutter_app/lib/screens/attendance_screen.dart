@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
+import '../services/excel_export_service.dart';
 import '../services/grade_calculator.dart';
 import '../state/app_controller.dart';
+import 'holidays_screen.dart';
 
 class AttendanceScreen extends StatefulWidget {
   final AppController ctrl;
@@ -55,7 +57,24 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               onSelected: (_) => ctrl.setOrderMode('apellido'),
             ),
             const Spacer(),
-            if (_tab != 'dia')
+            if (_tab != 'dia') ...[
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final path = await ExcelExportService.exportCourseWorkbook(
+                    state: ctrl.state,
+                    course: course,
+                    period: ctrl.period,
+                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Excel (.xlsx) guardado: $path')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.table_view_outlined, size: 16),
+                label: const Text('Excel'),
+              ),
+              const SizedBox(width: 6),
               OutlinedButton.icon(
                 onPressed: () async {
                   final tsv = GradeCalculator.asistenciaTsv(
@@ -77,6 +96,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 icon: const Icon(Icons.copy_all_outlined, size: 16),
                 label: const Text('Copiar'),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 10),
@@ -101,6 +121,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       course.id,
       ctrl.selectedDate,
     );
+    final holiday = ctrl.holidayForDate(ctrl.selectedDate);
     return [
       Row(
         children: [
@@ -111,14 +132,80 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               label: Text('Fecha: ${ctrl.selectedDate}'),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
+          IconButton.filledTonal(
+            tooltip: 'Festivos y días inhábiles',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => HolidaysScreen(ctrl: ctrl)),
+            ),
+            icon: const Icon(Icons.event_busy_outlined, size: 19),
+          ),
+          const SizedBox(width: 6),
           FilledButton.icon(
-            onPressed: ctrl.markAllPresent,
+            onPressed: () {
+              if (holiday != null) {
+                showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text('Día inhábil: ${holiday.name}'),
+                    content: const Text(
+                      'Esta fecha está marcada como día inhábil/festivo. ¿Deseas registrar asistencia de todos modos (por ejemplo, por reposición)?',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancelar'),
+                      ),
+                      FilledButton(
+                        onPressed: () {
+                          ctrl.markAllPresent();
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('Registrar igual'),
+                      ),
+                    ],
+                  ),
+                );
+              } else {
+                ctrl.markAllPresent();
+              }
+            },
             icon: const Icon(Icons.check_circle_outline, size: 18),
             label: const Text('Todos P'),
           ),
         ],
       ),
+      if (holiday != null) ...[
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: cs.tertiaryContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.event_busy, color: cs.onTertiaryContainer, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Día inhábil: ${holiday.name} (${holiday.kind})',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: cs.onTertiaryContainer,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => HolidaysScreen(ctrl: ctrl)),
+                ),
+                child: const Text('Gestionar'),
+              ),
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: 10),
       Row(
         children: [
